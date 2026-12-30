@@ -266,7 +266,6 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier) {
             color = UltraPalette.section(isDark),
             fontSize = 11.5.sp,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 0.9.sp
         )
     }
 }
