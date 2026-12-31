@@ -120,7 +120,7 @@ public final class MonsterKplToolsHook {
         hookPureRedGameBarWindows(mod);
         hookTouchSamplingAndManipulation(mod, cl);
         hookSidebarToolsAndFilters(mod, cl);
-        HookResolver.log("MonsterKplToolsHook v10.8 Pure Red (Root No-Fan + Bulletproof Live Ping ms) active.");
+        HookResolver.log("MonsterKplToolsHook v10.9 Pure Red (Root No-Fan + Accurate Smooth Ping ms) active.");
     }
 
     private static void hookMonster3Mode(XposedModule mod, ClassLoader cl) {
@@ -731,8 +731,13 @@ public final class MonsterKplToolsHook {
     private static volatile WeakReference<View> sActiveAnchorView = new WeakReference<>(null);
     private static volatile boolean sLoggedPingNetErr = false;
     private static volatile int sLastPingMs = -1;
-    private static volatile InetAddress sCachedSgAddr = null;
-    private static volatile long sCachedSgTs = 0L;
+    private static final int[] sPingWindow = new int[]{-1, -1, -1};
+    private static int sPingWindowPos = 0;
+    private static int sPingWindowCount = 0;
+    private static volatile InetAddress sCachedVultrSg = null;
+    private static volatile long sCachedVultrTs = 0L;
+    private static volatile InetAddress sCachedAwsSg = null;
+    private static volatile long sCachedAwsTs = 0L;
 
     private static int dp(Context ctx, float dp) {
         if (ctx == null || ctx.getResources() == null) return Math.round(dp * 3f);
@@ -1243,9 +1248,9 @@ public final class MonsterKplToolsHook {
         int color;
         if (ms < 0) {
             color = 0xFFAAAAB4; // Soft silver gray while probing
-        } else if (ms <= 55) {
-            color = 0xFF38E878; // Neon emerald green (stays bright green through PURE_RED_FILTER)
-        } else if (ms <= 95) {
+        } else if (ms <= 80) {
+            color = 0xFF38E878; // Neon emerald green (matches PUBG Asia green <=80ms)
+        } else if (ms <= 120) {
             color = 0xFFF0F5FF; // Crisp flagship ice-white
         } else {
             color = 0xFFFF2E3B; // Flagship crimson red
@@ -1286,6 +1291,8 @@ public final class MonsterKplToolsHook {
                 }
             } catch (Throwable ignored) {
             } finally {
+                sPingWindowCount = 0;
+                sPingWindowPos = 0;
                 PING_LOOP_RUNNING.set(false);
             }
         }, "ugm-live-ping");
@@ -1293,42 +1300,105 @@ public final class MonsterKplToolsHook {
         t.start();
     }
 
+    private static int pushAndMedianPing(int sampleMs) {
+        if (sampleMs < 0) return -1;
+        sPingWindow[sPingWindowPos] = sampleMs;
+        sPingWindowPos = (sPingWindowPos + 1) % 3;
+        if (sPingWindowCount < 3) sPingWindowCount++;
+        if (sPingWindowCount == 1) return sampleMs;
+        if (sPingWindowCount == 2) {
+            return (sPingWindow[0] + sPingWindow[1]) / 2;
+        }
+        int a = sPingWindow[0];
+        int b = sPingWindow[1];
+        int c = sPingWindow[2];
+        if (a > b) { int t = a; a = b; b = t; }
+        if (b > c) { int t = b; b = c; c = t; }
+        if (a > b) { int t = a; a = b; b = t; }
+        return b;
+    }
+
     /**
-     * Measures real TCP SYN->SYN-ACK RTT (ms) to AWS Singapore (PUBG Mobile Asia region hub),
-     * falling back to 1.1.1.1:443 and 8.8.8.8:53 if unreachable. Zero shell forks, ~0% CPU.
+     * Measures accurate Singapore gaming route RTT (ms):
+     * 1. Primary: sgp-ping.vultr.com:80 (dedicated SG ping node, ~58-65ms, ~1ms jitter)
+     * 2. Fallback 1: dynamodb.ap-southeast-1.amazonaws.com:443 (AWS SG, ~74ms, ~1ms jitter)
+     * 3. Fallback 2: 8.8.8.8:53 (Google DNS stable fallback)
+     * Uses a 2-probe burst min(p1, p2) to eliminate Android Wi-Fi Power-Save wakeup spikes
+     * (+40-50ms) and a 3-sample median filter for rock-solid PUBG-matched stability.
      */
     private static int measureRealLatencyMs() {
+        int raw = probeBurstMin(resolveVultrSg(), 80, 1000);
+        if (raw < 0) {
+            raw = probeBurstMin(resolveAwsSg(), 443, 1000);
+        }
+        if (raw < 0) {
+            raw = tcpConnectRttMs("8.8.8.8", 53, 900);
+        }
+        if (raw < 0) {
+            if (!sLoggedPingNetErr) {
+                sLoggedPingNetErr = true;
+                HookResolver.log("Live ping probe unreachable (check GameCube network access).");
+            }
+            return -1;
+        }
+        return pushAndMedianPing(raw);
+    }
+
+    private static InetAddress resolveVultrSg() {
         try {
             long now = SystemClock.elapsedRealtime();
-            InetAddress sg = sCachedSgAddr;
-            if (sg == null || (now - sCachedSgTs) > 600_000L) {
-                sg = InetAddress.getByName("dynamodb.ap-southeast-1.amazonaws.com");
-                sCachedSgAddr = sg;
-                sCachedSgTs = now;
+            InetAddress cur = sCachedVultrSg;
+            if (cur == null || (now - sCachedVultrTs) > 600_000L) {
+                cur = InetAddress.getByName("sgp-ping.vultr.com");
+                sCachedVultrSg = cur;
+                sCachedVultrTs = now;
             }
-            int ms = tcpConnectRttMs(sg, 443, 1200);
-            if (ms >= 0) return ms;
-        } catch (Throwable ignored) {}
-
-        int cf = tcpConnectRttMs("1.1.1.1", 443, 1000);
-        if (cf >= 0) return cf;
-
-        int gg = tcpConnectRttMs("8.8.8.8", 53, 1000);
-        if (gg >= 0) return gg;
-
-        if (!sLoggedPingNetErr) {
-            sLoggedPingNetErr = true;
-            HookResolver.log("Live ping probe unreachable (check GameCube network access).");
+            return cur;
+        } catch (Throwable ignored) {
+            return sCachedVultrSg;
         }
-        return -1;
+    }
+
+    private static InetAddress resolveAwsSg() {
+        try {
+            long now = SystemClock.elapsedRealtime();
+            InetAddress cur = sCachedAwsSg;
+            if (cur == null || (now - sCachedAwsTs) > 600_000L) {
+                cur = InetAddress.getByName("dynamodb.ap-southeast-1.amazonaws.com");
+                sCachedAwsSg = cur;
+                sCachedAwsTs = now;
+            }
+            return cur;
+        } catch (Throwable ignored) {
+            return sCachedAwsSg;
+        }
+    }
+
+    /**
+     * Fires 2 quick TCP SYN->SYN-ACK probes (60ms apart). If Wi-Fi was in PSM sleep on probe 1,
+     * probe 2 runs while the radio is fully awake and returns true network RTT.
+     */
+    private static int probeBurstMin(InetAddress addr, int port, int timeoutMs) {
+        if (addr == null) return -1;
+        int p1 = tcpConnectRttMs(addr, port, timeoutMs);
+        if (p1 < 0) return -1;
+        try {
+            Thread.sleep(60L);
+        } catch (InterruptedException ignored) {
+            return p1;
+        }
+        int p2 = tcpConnectRttMs(addr, port, timeoutMs);
+        if (p2 < 0) return p1;
+        return Math.min(p1, p2);
     }
 
     private static int tcpConnectRttMs(InetAddress addr, int port, int timeoutMs) {
         if (addr == null) return -1;
-        long start = SystemClock.elapsedRealtime();
+        InetSocketAddress dst = new InetSocketAddress(addr, port);
         try (Socket s = new Socket()) {
             s.setTcpNoDelay(true);
-            s.connect(new InetSocketAddress(addr, port), timeoutMs);
+            long start = SystemClock.elapsedRealtime();
+            s.connect(dst, timeoutMs);
             return (int) Math.max(1L, SystemClock.elapsedRealtime() - start);
         } catch (Throwable ignored) {
             return -1;
@@ -1336,11 +1406,9 @@ public final class MonsterKplToolsHook {
     }
 
     private static int tcpConnectRttMs(String host, int port, int timeoutMs) {
-        long start = SystemClock.elapsedRealtime();
-        try (Socket s = new Socket()) {
-            s.setTcpNoDelay(true);
-            s.connect(new InetSocketAddress(host, port), timeoutMs);
-            return (int) Math.max(1L, SystemClock.elapsedRealtime() - start);
+        try {
+            InetAddress addr = InetAddress.getByName(host);
+            return tcpConnectRttMs(addr, port, timeoutMs);
         } catch (Throwable ignored) {
             return -1;
         }

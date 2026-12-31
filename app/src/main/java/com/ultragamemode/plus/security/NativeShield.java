@@ -50,7 +50,7 @@ public final class NativeShield {
     }
 
     public static String watermark() {
-        return "UltraGameMode+ v10.8 Pure Red | By " + com.ultragamemode.plus.BuildConfig.AUTHOR_NAME;
+        return "UltraGameMode+ v10.9 Pure Red | By " + com.ultragamemode.plus.BuildConfig.AUTHOR_NAME;
     }
 
     public static String expectedSig() {
