@@ -169,8 +169,8 @@ object HardwareTuner {
     // Thermal services discovered safely on Qualcomm/Vivo/OriginOS
     private const val THERMAL_SVC_LIST =
         "thermal-engine vendor.thermal-engine thermal-engine-v2 vendor.thermal-engine-v2 " +
-            "vendor.thermal-hal vendor.thermal-hal-2-0 vendor.qti-thermal qti_thermal " +
-            "thermal_manager thermald mi_thermald poweropt-service"
+            "" +
+            "thermal_manager thermald mi_thermald "
 
     /**
      * Full hardware scan: CPU clusters, cores, GPU KGSL, RAM, real CPU/GPU temps, SurfaceFlinger display modes.

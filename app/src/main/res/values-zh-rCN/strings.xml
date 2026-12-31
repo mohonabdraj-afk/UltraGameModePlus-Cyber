@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Ultra Game Mode+ Ultimate | Author: Rakibul Islam Rifat / Black Rose -->
+<!-- Ultra Game Mode+ Ultimate | Author: Saju Ahmed -->
 <resources>
-    <string name="module_desc">终极性能引擎、直驱旁路供电、手动 CPU/GPU/温控/显示/触控调校及 OriginOS 游戏魔盒增强套件。作者：Rakibul Islam Rifat / Black Rose。</string>
+    <string name="module_desc">终极性能引擎、直驱旁路供电、手动 CPU/GPU/温控/显示/触控调校及 OriginOS 游戏魔盒增强套件。作者：Saju Ahmed。</string>
     <string name="lang_system">跟随系统</string>
     <string name="tab_dashboard">仪表盘</string>
     <string name="tab_cpu_gpu">处理器/显卡</string>
@@ -336,7 +336,7 @@
     <string name="reset_all_summary">立即停止所有运行时超频调校，恢复原厂频率/温控/刷新率并重置为硬件校准默认值</string>
     <string name="sec_about_credits">关于与作者致谢</string>
     <string name="about_author_label">开发者 · %1$s</string>
-    <string name="about_credits_detail">由 Rakibul Islam Rifat (Black Rose) 专为 iQOO 与 Vivo OriginOS 打造 · 硬件级直驱旁路供电 · 独显 Q 芯片视效引擎 · 全套 CPU/GPU、高刷与触控调校套件</string>
+    <string name="about_credits_detail">由 Saju Ahmed 专为 iQOO 与 Vivo OriginOS 打造 · 硬件级直驱旁路供电 · 独显 Q 芯片视效引擎 · 全套 CPU/GPU、高刷与触控调校套件</string>
     <string name="about_native_shield_fmt">原生 JNI 护盾 (%1$s) · 签名指纹：%2$s…</string>
     <string name="toast_write_failed">写入设置失败</string>
     <string name="toast_dd_on">直驱旁路供电已开启</string>

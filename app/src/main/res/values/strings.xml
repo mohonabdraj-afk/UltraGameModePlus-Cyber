@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Ultra Game Mode+ Ultimate | Author: Rakibul Islam Rifat / Black Rose -->
+<!-- Ultra Game Mode+ Ultimate | Author: Saju Ahmed -->
 <resources>
     <string name="app_name" translatable="false">Ultra Game Mode+</string>
-    <string name="module_desc">Ultimate performance, Direct Drive hardware bypass, manual CPU/GPU/thermal/display/touch engine, and OriginOS Ultra Game Mode suite. By Rakibul Islam Rifat / Black Rose.</string>
+    <string name="module_desc">Ultimate performance, Direct Drive hardware bypass, manual CPU/GPU/thermal/display/touch engine, and OriginOS Ultra Game Mode suite. By Saju Ahmed.</string>
     <string name="fgs_subtype_bypass_guard" translatable="false">Monitors hardware bypass charging safety conditions (USB online and 25% minimum battery capacity) and optional charge limit while active.</string>
     <string name="fgs_subtype_manual_tuning" translatable="false">Maintains runtime CPU/GPU manual tuning and enforces mandatory real-temperature thermal emergency cutoff.</string>
     <string name="fgs_subtype_overlay_hud" translatable="false">Displays optional real-time FPS, CPU/GPU clock, temperature, and Direct Drive power HUD overlay.</string>
@@ -53,7 +53,7 @@
     <string name="sec_status_verified">APK Signature Verified (SHA-256)</string>
     <string name="sec_status_tampered">Integrity Check Failed</string>
     <string name="toast_blocked_tamper">Blocked: APK integrity verification failed</string>
-    <string name="dash_subtitle">v10.3 Cyber · Dashboard</string>
+    <string name="dash_subtitle">v10.4 Flagship Red · Dashboard</string>
     <string name="pill_thermal_guard">THERMAL GUARD</string>
     <string name="pill_manual">MANUAL</string>
     <string name="pill_overdrive">OVERDRIVE</string>
@@ -288,7 +288,7 @@
     <string name="dlg_touch_interval">INTERVAL</string>
     <string name="dlg_touch_swipe_here">Swipe rapidly here</string>
     <string name="settings_title">Settings</string>
-    <string name="settings_subtitle">Ultra Game Mode+ · v10.3 Cyber</string>
+    <string name="settings_subtitle">Ultra Game Mode+ · v10.4 Flagship Red</string>
     <string name="sec_hud_fps">Floating HUD &amp; FPS Stats</string>
     <string name="hud_mode_off">Off</string>
     <string name="hud_mode_fps">FPS</string>
@@ -347,9 +347,9 @@
     <string name="reset_all_title">Stop All &amp; Reset to Defaults</string>
     <string name="reset_all_summary">Stops all runtime tuning, restores stock clocks/thermals/display &amp; resets defaults</string>
     <string name="sec_about_credits">About &amp; Credits</string>
-    <string name="about_version_badge" translatable="false">v10.3 Cyber</string>
+    <string name="about_version_badge" translatable="false">v10.4 Flagship Red</string>
     <string name="about_author_label">Author · %1$s</string>
-    <string name="about_credits_detail">Engineered by Rakibul Islam Rifat (Black Rose) for iQOO &amp; Vivo OriginOS · Direct Drive Hardware Bypass · Q-Chip Visual Engine · Full CPU/GPU, Display &amp; Touch Suite</string>
+    <string name="about_credits_detail">Engineered by Saju Ahmed for iQOO &amp; Vivo OriginOS · Direct Drive Hardware Bypass · Q-Chip Visual Engine · Full CPU/GPU, Display &amp; Touch Suite</string>
     <string name="about_native_shield_fmt">Native JNI Shield (%1$s) · Cert SHA-256: %2$s…</string>
     <string name="toast_write_failed">Write failed</string>
     <string name="toast_dd_on">Direct Drive Hardware Bypass ON</string>

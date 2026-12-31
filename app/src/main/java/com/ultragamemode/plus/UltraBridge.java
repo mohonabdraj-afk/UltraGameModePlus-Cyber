@@ -770,25 +770,25 @@ public final class UltraBridge {
         DeviceCapabilities caps = DeviceCapabilities.detect(appCtx);
         LinkedHashMap<String, String> m = new LinkedHashMap<>();
         // Performance Engine & Compatibility
-        m.put("persist.ugm.perf_profile", "overdrive");
+        m.put("persist.ugm.perf_profile", "monster");
         m.put("persist.ugm.compat_bypass", "0");
         m.put("persist.ugm.cpu_gov_perf", "1");
-        m.put("persist.ugm.gpu_max_lock", "1");
+        m.put("persist.ugm.gpu_max_lock", "0");
         m.put("persist.ugm.ddr_bus_max", "1");
         m.put("persist.ugm.ufs_turbo", "1");
         m.put("persist.ugm.game_prio_boost", "1");
         m.put("persist.ugm.thermal_bypass", "1");
         m.put("persist.ugm.ram_clean_launch", "0");
         // Display, Touch & Sidebar Tools (strictly default ON only when device supports it!)
-        m.put("persist.ugm.memc_enable", caps.hasQChip ? "1" : "0");
+        m.put("persist.ugm.memc_enable", "0");
         m.put("persist.ugm.memc_target_fps", "144");
-        m.put("persist.ugm.sr_enable", caps.hasSuperRes ? "1" : "0");
-        m.put("persist.ugm.vaa_enable", caps.hasVaa ? "1" : "0");
+        m.put("persist.ugm.sr_enable", "0");
+        m.put("persist.ugm.vaa_enable", "0");
         m.put("persist.ugm.native_rt_only", "0");
         m.put("persist.ugm.monster_3mode", "1");
         m.put("persist.ugm.kpl_skin", "1");
         m.put("persist.ugm.bypass_charge", caps.hasBypassCharge ? "1" : "0");
-        m.put("persist.ugm.hw_bypass_gamebar", caps.hasDirectDriveNode ? "1" : "0");
+        m.put("persist.ugm.hw_bypass_gamebar", "0");
         m.put("persist.ugm.hw_bypass_auto_off_exit", "0");
         m.put("persist.ugm.thermal_cutoff_c", "90");
         m.put("persist.ugm.theme_mode", "dark");
@@ -805,7 +805,7 @@ public final class UltraBridge {
         m.put("persist.ugm.gpu_lod", "0.0");
         m.put("persist.ugm.gpu_autovrs", "1");
         m.put("persist.ugm.gpu_disable_vsync", "0");
-        m.put("persist.ugm.gpu_skip_param_val", "1");
+        m.put("persist.ugm.gpu_skip_param_val", "0");
         m.put("persist.ugm.gpu_downscale", "off");
         return m;
     }

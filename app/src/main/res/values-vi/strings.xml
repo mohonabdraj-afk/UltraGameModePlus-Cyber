@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Ultra Game Mode+ Ultimate | Author: Rakibul Islam Rifat / Black Rose -->
+<!-- Ultra Game Mode+ Ultimate | Author: Saju Ahmed -->
 <resources>
-    <string name="module_desc">Bộ tối ưu hiệu năng tối thượng, sạc nhánh phần cứng Direct Drive, tinh chỉnh CPU/GPU/nhiệt độ/màn hình/cảm ứng và mở khóa Ultra Game Mode OriginOS. Tác giả: Rakibul Islam Rifat / Black Rose.</string>
+    <string name="module_desc">Bộ tối ưu hiệu năng tối thượng, sạc nhánh phần cứng Direct Drive, tinh chỉnh CPU/GPU/nhiệt độ/màn hình/cảm ứng và mở khóa Ultra Game Mode OriginOS. Tác giả: Saju Ahmed.</string>
     <string name="lang_system">Mặc định hệ thống</string>
     <string name="tab_dashboard">Tổng quan</string>
     <string name="tab_cpu_gpu">CPU/GPU</string>
@@ -43,7 +43,7 @@
     <string name="sec_status_verified">Đã xác thực chữ ký APK (SHA-256)</string>
     <string name="sec_status_tampered">Kiểm tra toàn vẹn thất bại</string>
     <string name="toast_blocked_tamper">Đã chặn: Xác thực toàn vẹn APK thất bại</string>
-    <string name="dash_subtitle">v10.3 Cyber · Bảng điều khiển</string>
+    <string name="dash_subtitle">v10.4 Flagship Red · Bảng điều khiển</string>
     <string name="pill_thermal_guard">BẢO VỆ NHIỆT</string>
     <string name="pill_manual">THỦ CÔNG</string>
     <string name="pill_overdrive">OVERDRIVE</string>
@@ -276,7 +276,7 @@
     <string name="dlg_touch_interval">CHU KỲ</string>
     <string name="dlg_touch_swipe_here">Vuốt thật nhanh tại đây</string>
     <string name="settings_title">Cài đặt</string>
-    <string name="settings_subtitle">Ultra Game Mode+ · v10.3 Cyber</string>
+    <string name="settings_subtitle">Ultra Game Mode+ · v10.4 Flagship Red</string>
     <string name="sec_hud_fps">HUD nổi &amp; Thống kê FPS</string>
     <string name="hud_mode_off">Tắt</string>
     <string name="hud_mode_fps">Chỉ FPS</string>
@@ -336,7 +336,7 @@
     <string name="reset_all_summary">Dừng mọi tinh chỉnh, trả lại xung nhịp/nhiệt độ/màn hình gốc &amp; đặt lại cấu hình mặc định</string>
     <string name="sec_about_credits">Giới thiệu &amp; Tác giả</string>
     <string name="about_author_label">Tác giả · %1$s</string>
-    <string name="about_credits_detail">Được phát triển bởi Rakibul Islam Rifat (Black Rose) dành riêng cho iQOO &amp; Vivo OriginOS · Sạc nhánh phần cứng Direct Drive · Đồ họa Q-Chip · Bộ tinh chỉnh CPU/GPU, Màn hình &amp; Cảm ứng toàn diện</string>
+    <string name="about_credits_detail">Được phát triển bởi Saju Ahmed dành riêng cho iQOO &amp; Vivo OriginOS · Sạc nhánh phần cứng Direct Drive · Đồ họa Q-Chip · Bộ tinh chỉnh CPU/GPU, Màn hình &amp; Cảm ứng toàn diện</string>
     <string name="about_native_shield_fmt">Lá chắn JNI Native (%1$s) · SHA-256: %2$s…</string>
     <string name="toast_write_failed">Ghi cài đặt thất bại</string>
     <string name="toast_dd_on">Đã BẬT sạc nhánh phần cứng Direct Drive</string>

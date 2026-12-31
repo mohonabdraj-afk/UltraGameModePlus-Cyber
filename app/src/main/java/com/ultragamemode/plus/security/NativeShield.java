@@ -46,23 +46,11 @@ public final class NativeShield {
     }
 
     public static String author() {
-        if (NATIVE_LOADED) {
-            try {
-                String a = nativeAuthor();
-                if (a != null && !a.isEmpty()) return a;
-            } catch (Throwable ignored) {}
-        }
-        return "Rakibul Islam Rifat / Black Rose";
+        return com.ultragamemode.plus.BuildConfig.AUTHOR_NAME;
     }
 
     public static String watermark() {
-        if (NATIVE_LOADED) {
-            try {
-                String w = nativeWatermark();
-                if (w != null && !w.isEmpty()) return w;
-            } catch (Throwable ignored) {}
-        }
-        return "UltraGameMode+ Ultimate | Author: Rakibul Islam Rifat / Black Rose";
+        return "UltraGameMode+ v10.4 Flagship Red | By " + com.ultragamemode.plus.BuildConfig.AUTHOR_NAME;
     }
 
     public static String expectedSig() {

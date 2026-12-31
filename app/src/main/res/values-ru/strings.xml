@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Ultra Game Mode+ Ultimate | Author: Rakibul Islam Rifat / Black Rose -->
+<!-- Ultra Game Mode+ Ultimate | Author: Saju Ahmed -->
 <resources>
-    <string name="module_desc">Максимальная производительность, аппаратная обходная зарядка Direct Drive, ручная настройка CPU/GPU/термоконтроля/дисплея/тача и пакет OriginOS Ultra Game Mode. Автор: Rakibul Islam Rifat / Black Rose.</string>
+    <string name="module_desc">Максимальная производительность, аппаратная обходная зарядка Direct Drive, ручная настройка CPU/GPU/термоконтроля/дисплея/тача и пакет OriginOS Ultra Game Mode. Автор: Saju Ahmed.</string>
     <string name="lang_system">Системный</string>
     <string name="tab_dashboard">Панель</string>
     <string name="tab_cpu_gpu">CPU/GPU</string>
@@ -43,7 +43,7 @@
     <string name="sec_status_verified">Подпись APK подтверждена (SHA-256)</string>
     <string name="sec_status_tampered">Ошибка проверки целостности</string>
     <string name="toast_blocked_tamper">Заблокировано: проверка целостности APK не пройдена</string>
-    <string name="dash_subtitle">v10.3 Cyber · Панель мониторинга</string>
+    <string name="dash_subtitle">v10.4 Flagship Red · Панель мониторинга</string>
     <string name="pill_thermal_guard">ТЕРМОЗАЩИТА</string>
     <string name="pill_manual">РУЧНОЙ</string>
     <string name="pill_overdrive">ОВЕРДРАЙВ</string>
@@ -276,7 +276,7 @@
     <string name="dlg_touch_interval">ИНТЕРВАЛ</string>
     <string name="dlg_touch_swipe_here">Быстро водите пальцем здесь</string>
     <string name="settings_title">Настройки</string>
-    <string name="settings_subtitle">Ultra Game Mode+ · v10.3 Cyber</string>
+    <string name="settings_subtitle">Ultra Game Mode+ · v10.4 Flagship Red</string>
     <string name="sec_hud_fps">Плавающий HUD и запись FPS</string>
     <string name="hud_mode_off">Выкл</string>
     <string name="hud_mode_fps">FPS</string>
@@ -336,7 +336,7 @@
     <string name="reset_all_summary">Останавливает разгон, возвращает заводские частоты/термоконтроль/экран и сбрасывает настройки</string>
     <string name="sec_about_credits">О программе и авторе</string>
     <string name="about_author_label">Автор · %1$s</string>
-    <string name="about_credits_detail">Разработано Rakibul Islam Rifat (Black Rose) специально для iQOO и Vivo OriginOS · Аппаратный обход зарядки Direct Drive · Визуальный движок Q-Chip · Полный пакет разгона CPU/GPU, экрана и тача</string>
+    <string name="about_credits_detail">Разработано Saju Ahmed специально для iQOO и Vivo OriginOS · Аппаратный обход зарядки Direct Drive · Визуальный движок Q-Chip · Полный пакет разгона CPU/GPU, экрана и тача</string>
     <string name="about_native_shield_fmt">Нативный JNI-щит (%1$s) · SHA-256: %2$s…</string>
     <string name="toast_write_failed">Ошибка записи</string>
     <string name="toast_dd_on">Аппаратный обход зарядки Direct Drive ВКЛ</string>

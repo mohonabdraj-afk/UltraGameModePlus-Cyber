@@ -68,7 +68,7 @@ public class UltraGameModeEntry extends XposedModule {
                 return;
             }
             UltraConf.init(this, this.processName);
-            HookResolver.log("v10.3 Cyber (" + NativeShield.author() + ") loaded in " + this.processName);
+            HookResolver.log("v10.4 Flagship Red (" + NativeShield.author() + ") loaded in " + this.processName);
             if (isTargetProcess(this.processName)) {
                 installSystemPropertyOverrides();
             }
@@ -198,6 +198,10 @@ public class UltraGameModeEntry extends XposedModule {
 
     private static String resolvePropOverride(String key) {
         if (key == null || key.isEmpty()) return null;
+        String lowKey = key.toLowerCase();
+        if (lowKey.contains("cooling_fan") || lowKey.contains("coolingfan") || lowKey.contains("game_fan")) {
+            return "0";
+        }
         if (IntegrityGuard.isTampered(null)) return null;
         DeviceCapabilities caps = DeviceCapabilities.detect(null);
         boolean bypass = UltraConf.getBool("persist.ugm.compat_bypass", false);

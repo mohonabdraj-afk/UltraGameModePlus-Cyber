@@ -20,10 +20,10 @@ android {
         applicationId = "com.ultragamemode.plus"
         minSdk = 31
         targetSdk = 35
-        versionCode = 1006
-        versionName = "10.3-Cyber"
+        versionCode = 1007
+        versionName = "10.4-FlagshipRed"
 
-        buildConfigField("String", "AUTHOR_NAME", "\"Rakibul Islam Rifat / Black Rose\"")
+        buildConfigField("String", "AUTHOR_NAME", "\"Saju Ahmed\"")
         buildConfigField(
             "String",
             "APP_SIGNATURE_HASH",

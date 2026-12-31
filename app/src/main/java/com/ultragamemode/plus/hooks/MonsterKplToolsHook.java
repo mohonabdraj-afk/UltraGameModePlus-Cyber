@@ -5,6 +5,9 @@
 package com.ultragamemode.plus.hooks;
 
 import android.content.Context;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
 
 import com.ultragamemode.plus.DeviceCapabilities;
 import com.ultragamemode.plus.UltraConf;
@@ -108,6 +111,13 @@ public final class MonsterKplToolsHook {
             if (monsterOn()) {
                 HookResolver.call(chain.getThisObject(), "f0", new Class<?>[]{boolean.class}, Boolean.TRUE);
             }
+            try {
+                Object self = chain.getThisObject();
+                if (self instanceof View) {
+                    final View v = (View) self;
+                    v.post(() -> hideCoolingFanSection(v));
+                }
+            } catch (Throwable ignored) {}
             return r;
         });
         HookResolver.hook(mod, cl, msPkg + ".ModeShiftBar", "getRealEnhancedModeStr", new Class<?>[0], chain -> {
@@ -288,13 +298,12 @@ public final class MonsterKplToolsHook {
                 if (HookResolver.hook(mod, m, chain -> {
                     Object res = chain.proceed();
                     if (!kplOn()) return res;
-                    String dir = res instanceof String ? (String) res : null;
-                    if (dir == null || !dirReady(new File(dir))) {
-                        Context ctx = HookResolver.resolveAssistantCtx(cl, null);
-                        kickAssetRelease(ctx);
-                        String alt = altDir(ctx);
-                        if (alt != null) return alt;
-                    }
+                    Context ctx = HookResolver.resolveAssistantCtx(cl, null);
+                    String alt = altDir(ctx);
+                    if (alt != null) return alt;
+                    kickAssetRelease(ctx);
+                    alt = altDir(ctx);
+                    if (alt != null) return alt;
                     return res;
                 })) {
                     HookResolver.log("KPL assets dir hooked: " + clsName + ".v()");
@@ -548,7 +557,9 @@ public final class MonsterKplToolsHook {
     private static Boolean classifyFunction(String fn) {
         if (fn == null) return null;
         String up = fn.toUpperCase();
-        if (up.contains("BLACK_LIST") || up.contains("BLACK_IRIS") || up.contains("HIGH_FPS_LIMIT")) {
+        if (up.contains("BLACK_LIST") || up.contains("BLACK_IRIS") || up.contains("HIGH_FPS_LIMIT")
+                || up.contains("COOLING_FAN") || up.contains("COOLINGFAN") || up.contains("AIR_COOL")
+                || up.contains("TURBINE") || up.contains("BLOWER") || up.equals("FAN") || up.contains("_FAN")) {
             return Boolean.FALSE;
         }
         if (up.contains("RAY_TRAC") || up.contains("XPQ") || up.contains("LIGHT_TRACK")) {
@@ -560,20 +571,74 @@ public final class MonsterKplToolsHook {
         return Boolean.TRUE;
     }
 
+    private static final String SKIN_MARKER = ".red_v104_ready";
+
     private static boolean dirReady(File dir) {
         if (dir == null || !dir.isDirectory()) return false;
+        if (!new File(dir, SKIN_MARKER).isFile()) return false;
         File[] files = dir.listFiles();
-        return files != null && files.length > 0;
+        return files != null && files.length > 10;
     }
 
     private static String altDir(Context ctx) {
-        if (dirReady(new File(SYS_KPL_DIR))) return SYS_KPL_DIR + "/";
         if (dirReady(new File(TMP_KPL_DIR))) return TMP_KPL_DIR + "/";
         if (ctx != null) {
-            File f = new File(ctx.getFilesDir(), "kpl_skin");
+            File f = new File(ctx.getFilesDir(), "kpl_skin_red");
             if (dirReady(f)) return f.getAbsolutePath() + "/";
         }
         return null;
+    }
+
+    private static void hideCoolingFanSection(View anchor) {
+        try {
+            View cur = anchor;
+            for (int depth = 0; depth < 4 && cur != null; depth++) {
+                if (!(cur.getParent() instanceof ViewGroup)) break;
+                ViewGroup parent = (ViewGroup) cur.getParent();
+                int count = parent.getChildCount();
+                for (int i = 0; i < count; i++) {
+                    View child = parent.getChildAt(i);
+                    if (child == null || child == cur) continue;
+                    if (isCoolingFanView(child, 0)) {
+                        child.setVisibility(View.GONE);
+                    }
+                }
+                cur = parent;
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static boolean isCoolingFanView(View v, int depth) {
+        if (v == null || depth > 4) return false;
+        String cn = v.getClass().getName().toLowerCase();
+        if (cn.contains("coolingfan") || cn.contains("cooling_fan") || cn.contains("fancontrol") || cn.contains("fansetting")) {
+            return true;
+        }
+        try {
+            int id = v.getId();
+            if (id != View.NO_ID && v.getResources() != null) {
+                String entry = v.getResources().getResourceEntryName(id).toLowerCase();
+                if (entry.contains("cooling_fan") || entry.contains("coolingfan") || entry.contains("fan_setting") || entry.contains("fan_layout")) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {}
+        if (v instanceof TextView) {
+            CharSequence cs = ((TextView) v).getText();
+            if (cs != null) {
+                String t = cs.toString().toLowerCase();
+                if (t.contains("cooling fan") || t.contains("散热风扇") || t.contains("风冷")) {
+                    return true;
+                }
+            }
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                if (isCoolingFanView(vg.getChildAt(i), depth + 1)) return true;
+            }
+        }
+        return false;
     }
 
     private static void kickAssetRelease(final Context ctx) {
@@ -584,7 +649,7 @@ public final class MonsterKplToolsHook {
                 if (extractKplAssets(new File(TMP_KPL_DIR))) {
                     HookResolver.log("Extracted bundled KPL skin to " + TMP_KPL_DIR);
                 } else if (ctx != null) {
-                    File local = new File(ctx.getFilesDir(), "kpl_skin");
+                    File local = new File(ctx.getFilesDir(), "kpl_skin_red");
                     if (extractKplAssets(local)) {
                         HookResolver.log("Extracted bundled KPL skin to " + local.getAbsolutePath());
                     }
@@ -624,6 +689,13 @@ public final class MonsterKplToolsHook {
                 }
                 out.setReadable(true, false);
                 count++;
+            }
+            if (count > 0) {
+                File marker = new File(destDir, SKIN_MARKER);
+                try (FileOutputStream mf = new FileOutputStream(marker)) {
+                    mf.write('1');
+                }
+                marker.setReadable(true, false);
             }
             return count > 0 && dirReady(destDir);
         } catch (Throwable ignored) {

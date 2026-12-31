@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # ==============================================================================
-# Ultra Game Mode+ v10.3 Cyber Ultimate — Auto-Triggered Hardware & GPU Engine
-# Author: Rakibul Islam Rifat / Black Rose | OriginOS 4/5/6/7 | Snapdragon & Dimensity
+# Ultra Game Mode+ v10.4 Flagship Red — Auto-Triggered Hardware & GPU Engine
+# Author: Saju Ahmed | OriginOS 4/5/6/7 | Snapdragon & Dimensity
 #
 # AUTO-LIFECYCLE:
 #  - Auto-starts strictly when an Ultra Game Mode app starts (is_game_mode=1)
@@ -20,7 +20,7 @@ STATUS_FILE="/data/local/tmp/ugm_telemetry.txt"
 PIDFILE="/data/local/tmp/ugm_engine.pid"
 STOCK_DIR="/data/local/tmp/ugm_stock_caps"
 HW_CACHE="/data/local/tmp/ugm_hw_cache.env"
-HW_CACHE_VER="904"
+HW_CACHE_VER="906"
 
 CPU_BASE="/sys/devices/system/cpu/cpufreq"
 MSM_PERF="/sys/kernel/msm_performance/parameters/cpu_max_freq"
@@ -582,7 +582,7 @@ get_max_cpu_temp_c() {
 # Completely disables ALL thermal & frequency-limiting controls in MONSTER+ (batched chmod: ~150ms!)
 disable_all_thermal_control() {
     [ "$CFG_THERMAL_BYPASS" != "1" ] && return 0
-    for svc in $THERMAL_SVCS; do stop "$svc" 2>/dev/null; done
+    # Call-safe: keep Binder thermal HALs running
 
     # Single batched chmod unlock -> pure builtin writes -> single batched chmod 0444 lock
     chmod 0664 $SOFT_ZONES $SOFT_COOLERS \
@@ -620,7 +620,7 @@ restore_all_thermal_control() {
     w_raw "$CPUCAP_NOTIF" "1"
     w_raw /proc/ppm/enabled "1"
 
-    for svc in $THERMAL_SVCS; do start "$svc" 2>/dev/null; done
+    # Call-safe: thermal HALs stay running
     settings put system vivo_gamethermal_switch 1 2>/dev/null
 }
 
@@ -710,8 +710,8 @@ boost_foreground_game_pid() {
     [ -z "$gpid" ] && return 0
     [ "$gpid" = "$LAST_BOOSTED_PID" ] && return 0
     LAST_BOOSTED_PID="$gpid"
-    renice -n -20 -p "$gpid" 2>/dev/null
-    command -v ionice >/dev/null 2>&1 && ionice -c 1 -n 0 -p "$gpid" 2>/dev/null
+    renice -n -5 -p "$gpid" 2>/dev/null
+    command -v ionice >/dev/null 2>&1 && ionice -c 2 -n 0 -p "$gpid" 2>/dev/null
     [ -f /dev/cpuset/top-app/tasks ] && printf "%s" "$gpid" > /dev/cpuset/top-app/tasks 2>/dev/null
     [ -f /dev/cpuctl/top-app/cgroup.procs ] && printf "%s" "$gpid" > /dev/cpuctl/top-app/cgroup.procs 2>/dev/null
 }
@@ -926,7 +926,7 @@ lock_clocks_monster_peak() {
         w_raw "$KGSL/devfreq/adrenoboost" "1"
         [ -n "$GPU_MAX" ] && w_raw "$KGSL/max_gpuclk" "$GPU_MAX"
         [ -n "$GPU_MAX" ] && w_raw "$KGSL/devfreq/max_freq" "$GPU_MAX"
-        [ -n "$GPU_MIN" ] && w_raw "$KGSL/devfreq/min_freq" "$GPU_MIN"
+        [ -n "$GPU_M_FLOOR" ] && w_raw "$KGSL/devfreq/min_freq" "$GPU_MIN"
         chmod 0444 "$KGSL/thermal_pwrlevel" "$KGSL/throttling" "$KGSL/max_pwrlevel" "$KGSL/max_gpuclk" "$KGSL/devfreq/max_freq" 2>/dev/null
     elif [ "$GPU_VENDOR" = "MediaTek" ]; then
         w_raw /sys/module/ged/parameters/ged_boost_enable "1"

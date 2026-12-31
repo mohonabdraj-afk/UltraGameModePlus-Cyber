@@ -120,20 +120,20 @@ val LocalIsDark = compositionLocalOf { true }
 internal val LocalLiquidBottomTabScale = staticCompositionLocalOf { { 1f } }
 
 object UltraPalette {
-    fun screenBg(isDark: Boolean): Color = if (isDark) Color(0xFF05070E) else Color(0xFFF1F4FA)
-    fun cardBg(isDark: Boolean): Color = if (isDark) Color(0xFF0E1424) else Color(0xFFFFFFFF)
-    fun cardBorderStart(isDark: Boolean): Color = if (isDark) Color(0x4000E5FF) else Color(0x300284C7)
-    fun cardBorderEnd(isDark: Boolean): Color = if (isDark) Color(0x35B537FF) else Color(0x226366F1)
-    fun title(isDark: Boolean): Color = if (isDark) Color(0xFFF4F8FF) else Color(0xFF0D1321)
-    fun summary(isDark: Boolean): Color = if (isDark) Color(0xFF8C9BB8) else Color(0xFF5A6782)
-    fun section(isDark: Boolean): Color = if (isDark) Color(0xFF38E8FF) else Color(0xFF0284C7)
-    fun divider(isDark: Boolean): Color = if (isDark) Color(0xFF223152).copy(alpha = 0.72f) else Color(0xFFCBD5E1).copy(alpha = 0.65f)
-    fun accent(isDark: Boolean): Color = if (isDark) Color(0xFF00E5FF) else Color(0xFF0284C7)
-    fun iosGreen(isDark: Boolean): Color = if (isDark) Color(0xFF00F5A0) else Color(0xFF059669)
-    fun overdrive(isDark: Boolean): Color = if (isDark) Color(0xFFFF3D6E) else Color(0xFFE11D48)
-    fun good(isDark: Boolean): Color = if (isDark) Color(0xFF00F5A0) else Color(0xFF059669)
-    fun warn(isDark: Boolean): Color = if (isDark) Color(0xFFFFC940) else Color(0xFFD97706)
-    fun chipBg(isDark: Boolean): Color = if (isDark) Color(0xFF161F36) else Color(0xFFE8EEF8)
+    fun screenBg(isDark: Boolean): Color = if (isDark) Color(0xFF070709) else Color(0xFFF5F5F7)
+    fun cardBg(isDark: Boolean): Color = if (isDark) Color(0xFF121216) else Color(0xFFFFFFFF)
+    fun cardBorderStart(isDark: Boolean): Color = if (isDark) Color(0x45FF1E32) else Color(0x30DC2626)
+    fun cardBorderEnd(isDark: Boolean): Color = if (isDark) Color(0x18FFFFFF) else Color(0x15000000)
+    fun title(isDark: Boolean): Color = if (isDark) Color(0xFFF8F8FA) else Color(0xFF111114)
+    fun summary(isDark: Boolean): Color = if (isDark) Color(0xFF9494A0) else Color(0xFF63636E)
+    fun section(isDark: Boolean): Color = if (isDark) Color(0xFFFF3346) else Color(0xFFD91628)
+    fun divider(isDark: Boolean): Color = if (isDark) Color(0xFF26262E).copy(alpha = 0.80f) else Color(0xFFE2E2E8)
+    fun accent(isDark: Boolean): Color = if (isDark) Color(0xFFFF1F33) else Color(0xFFD91628)
+    fun iosGreen(isDark: Boolean): Color = if (isDark) Color(0xFF00E68A) else Color(0xFF059669)
+    fun overdrive(isDark: Boolean): Color = if (isDark) Color(0xFFFF1726) else Color(0xFFDC1424)
+    fun good(isDark: Boolean): Color = if (isDark) Color(0xFF00E68A) else Color(0xFF059669)
+    fun warn(isDark: Boolean): Color = if (isDark) Color(0xFFFFB830) else Color(0xFFD97706)
+    fun chipBg(isDark: Boolean): Color = if (isDark) Color(0xFF1B1B22) else Color(0xFFEEEEF2)
 }
 
 @Composable
@@ -157,7 +157,7 @@ fun UltraScreen(
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = if (isDark) {
-                            listOf(Color(0x2800E5FF), Color(0x14B537FF), Color.Transparent)
+                            listOf(Color(0x2EFF1726), Color(0x12990014), Color.Transparent)
                         } else {
                             listOf(Color(0x1C0284C7), Color(0x106366F1), Color.Transparent)
                         },
@@ -168,7 +168,7 @@ fun UltraScreen(
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = if (isDark) {
-                            listOf(Color(0x1EFF3D6E), Color.Transparent)
+                            listOf(Color(0x1AFF2E40), Color.Transparent)
                         } else {
                             listOf(Color(0x12E11D48), Color.Transparent)
                         },
@@ -265,7 +265,7 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier) {
             text = title.uppercase(),
             color = UltraPalette.section(isDark),
             fontSize = 11.5.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Bold
         )
     }
 }
@@ -296,7 +296,7 @@ fun SettingsGroupCard(
             .clip(shape)
             .background(
                 Brush.verticalGradient(
-                    if (isDark) listOf(Color(0xFF121A2E), Color(0xFF0C1120))
+                    if (isDark) listOf(Color(0xFF15151B), Color(0xFF0E0E12))
                     else listOf(Color(0xFFFFFFFF), Color(0xFFF8FAFF))
                 )
             )

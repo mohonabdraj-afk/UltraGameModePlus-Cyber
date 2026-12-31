@@ -478,7 +478,7 @@ fun PowerWaveformCard(
             .clip(RoundedCornerShape(22.dp))
             .background(
                 Brush.verticalGradient(
-                    if (isDark) listOf(Color(0xFF121A2E), Color(0xFF0C1120))
+                    if (isDark) listOf(Color(0xFF15151B), Color(0xFF0E0E12))
                     else listOf(Color(0xFFFFFFFF), Color(0xFFF8FAFF))
                 )
             )
@@ -555,7 +555,7 @@ fun PowerWaveformCard(
                 .fillMaxWidth()
                 .height(128.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .background(if (isDark) Color(0xFF070B14) else Color(0xFFEFF3FA))
+                .background(if (isDark) Color(0xFF0A0A0E) else Color(0xFFEFF3FA))
                 .border(0.7.dp, UltraPalette.accent(isDark).copy(alpha = 0.22f), RoundedCornerShape(16.dp))
                 .padding(horizontal = 10.dp, vertical = 10.dp)
         ) {
