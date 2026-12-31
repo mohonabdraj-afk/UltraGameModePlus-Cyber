@@ -1,4 +1,4 @@
-name: Build UltraGameModePlus v10.5 Pure Red APK
+name: Build UltraGameModePlus v10.6 Pure Red APK
 
 on:
   push:
@@ -30,11 +30,11 @@ jobs:
         run: |
           APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
           echo "Built APK: $APK"
-          cp "$APK" UltraGameModePlus-v10.5-PureRed-Saju.apk
-          ls -lh UltraGameModePlus-v10.5-PureRed-Saju.apk
+          cp "$APK" UltraGameModePlus-v10.6-PureRed-Saju.apk
+          ls -lh UltraGameModePlus-v10.6-PureRed-Saju.apk
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: UltraGameModePlus-v10.5-PureRed-APK
-          path: UltraGameModePlus-v10.5-PureRed-Saju.apk
+          name: UltraGameModePlus-v10.6-PureRed-APK
+          path: UltraGameModePlus-v10.6-PureRed-Saju.apk

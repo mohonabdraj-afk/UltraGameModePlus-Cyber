@@ -43,7 +43,7 @@
     <string name="sec_status_verified">Подпись APK подтверждена (SHA-256)</string>
     <string name="sec_status_tampered">Ошибка проверки целостности</string>
     <string name="toast_blocked_tamper">Заблокировано: проверка целостности APK не пройдена</string>
-    <string name="dash_subtitle">v10.5 Pure Red · Панель мониторинга</string>
+    <string name="dash_subtitle">v10.6 Pure Red · Панель мониторинга</string>
     <string name="pill_thermal_guard">ТЕРМОЗАЩИТА</string>
     <string name="pill_manual">РУЧНОЙ</string>
     <string name="pill_overdrive">ОВЕРДРАЙВ</string>
@@ -276,7 +276,7 @@
     <string name="dlg_touch_interval">ИНТЕРВАЛ</string>
     <string name="dlg_touch_swipe_here">Быстро водите пальцем здесь</string>
     <string name="settings_title">Настройки</string>
-    <string name="settings_subtitle">Ultra Game Mode+ · v10.5 Pure Red</string>
+    <string name="settings_subtitle">Ultra Game Mode+ · v10.6 Pure Red</string>
     <string name="sec_hud_fps">Плавающий HUD и запись FPS</string>
     <string name="hud_mode_off">Выкл</string>
     <string name="hud_mode_fps">FPS</string>
