@@ -5,8 +5,15 @@
 package com.ultragamemode.plus.hooks;
 
 import android.content.Context;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
+import android.graphics.RenderEffect;
+import android.os.Build;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
+import android.widget.HorizontalScrollView;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.ultragamemode.plus.DeviceCapabilities;
@@ -81,12 +88,23 @@ public final class MonsterKplToolsHook {
         return UltraConf.getBool("persist.ugm.sidebar_tools", true);
     }
 
+    private static final int TAG_RED_THEME_HOOKED = 0x55474D52; // "UGMR"
+    private static final ColorMatrixColorFilter PURE_RED_FILTER = new ColorMatrixColorFilter(
+            new ColorMatrix(new float[]{
+                    1.00f,  0.00f,  0.00f, 0f, 0f,
+                   -0.72f,  1.00f,  0.72f, 0f, 0f,
+                   -0.12f,  0.08f,  1.04f, 0f, 0f,
+                    0.00f,  0.00f,  0.00f, 1f, 0f
+            })
+    );
+
     public static void hookGameCube(XposedModule mod, ClassLoader cl) {
         hookMonster3Mode(mod, cl);
         hookKplSkin(mod, cl);
+        hookPureRedGameBarWindows(mod);
         hookTouchSamplingAndManipulation(mod, cl);
         hookSidebarToolsAndFilters(mod, cl);
-        HookResolver.log("MonsterKplToolsHook active.");
+        HookResolver.log("MonsterKplToolsHook v10.5 Pure Red active.");
     }
 
     private static void hookMonster3Mode(XposedModule mod, ClassLoader cl) {
@@ -115,7 +133,7 @@ public final class MonsterKplToolsHook {
                 Object self = chain.getThisObject();
                 if (self instanceof View) {
                     final View v = (View) self;
-                    v.post(() -> hideCoolingFanSection(v));
+                    attachFlagshipRedAndFanGuard(v.getRootView());
                 }
             } catch (Throwable ignored) {}
             return r;
@@ -259,21 +277,35 @@ public final class MonsterKplToolsHook {
     }
 
     private static void hookKplSkin(XposedModule mod, ClassLoader cl) {
-        if (!hookKplGate(mod, cl)) {
-            HookResolver.hook(mod, cl, "com.vivo.common.utils.p", "n", new Class<?>[]{String.class}, chain -> {
-                Object r = chain.proceed();
-                if (!kplOn()) return r;
-                Object a0 = chain.getArg(0);
-                if (a0 instanceof String) {
-                    for (String m : KPL_MODELS) {
-                        if (m.equals(a0)) return Boolean.TRUE;
-                    }
-                }
-                return r;
-            });
-        }
+        // Do NOT spoof PD2606 (cooling-fan phone model); use native gate + hardware Pure-Red RenderEffect instead!
+        hookKplGate(mod, cl);
         hookKplSkinAssets(mod, cl);
         kickAssetRelease(HookResolver.resolveAssistantCtx(cl, null));
+    }
+
+    private static void hookPureRedGameBarWindows(XposedModule mod) {
+        try {
+            Class<?> wmg = Class.forName("android.view.WindowManagerGlobal");
+            for (Method m : wmg.getDeclaredMethods()) {
+                if (!"addView".equals(m.getName())) continue;
+                Class<?>[] pts = m.getParameterTypes();
+                if (pts.length >= 2 && View.class.isAssignableFrom(pts[0])) {
+                    HookResolver.hook(mod, m, chain -> {
+                        Object res = chain.proceed();
+                        try {
+                            Object a0 = chain.getArg(0);
+                            if (a0 instanceof View) {
+                                attachFlagshipRedAndFanGuard((View) a0);
+                            }
+                        } catch (Throwable ignored) {}
+                        return res;
+                    });
+                }
+            }
+            HookResolver.log("Pure-Red GameBar Window hook installed.");
+        } catch (Throwable t) {
+            HookResolver.warn("WindowManagerGlobal addView hook skip", t);
+        }
     }
 
     private static boolean hookKplGate(XposedModule mod, ClassLoader cl) {
@@ -589,45 +621,128 @@ public final class MonsterKplToolsHook {
         return null;
     }
 
-    private static void hideCoolingFanSection(View anchor) {
+    private static void attachFlagshipRedAndFanGuard(final View root) {
+        if (root == null) return;
+        applyPureRedEffect(root);
+        root.post(() -> {
+            applyPureRedEffect(root);
+            hideOnlyCoolingFanCard(root);
+        });
+        root.postDelayed(() -> {
+            applyPureRedEffect(root);
+            hideOnlyCoolingFanCard(root);
+        }, 180L);
+
+        if (Boolean.TRUE.equals(root.getTag(TAG_RED_THEME_HOOKED))) return;
+        root.setTag(TAG_RED_THEME_HOOKED, Boolean.TRUE);
+        final long[] lastScanMs = new long[]{0L};
         try {
-            View cur = anchor;
-            for (int depth = 0; depth < 4 && cur != null; depth++) {
-                if (!(cur.getParent() instanceof ViewGroup)) break;
-                ViewGroup parent = (ViewGroup) cur.getParent();
-                int count = parent.getChildCount();
-                for (int i = 0; i < count; i++) {
-                    View child = parent.getChildAt(i);
-                    if (child == null || child == cur) continue;
-                    if (isCoolingFanView(child, 0)) {
-                        child.setVisibility(View.GONE);
-                    }
+            root.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
+                @Override
+                public void onGlobalLayout() {
+                    long now = android.os.SystemClock.uptimeMillis();
+                    if (now - lastScanMs[0] < 160L) return;
+                    lastScanMs[0] = now;
+                    applyPureRedEffect(root);
+                    hideOnlyCoolingFanCard(root);
                 }
-                cur = parent;
+            });
+        } catch (Throwable ignored) {}
+    }
+
+    private static void applyPureRedEffect(View root) {
+        if (root == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
+        try {
+            if (kplOn()) {
+                root.setRenderEffect(RenderEffect.createColorFilterEffect(PURE_RED_FILTER));
+            } else {
+                root.setRenderEffect(null);
             }
         } catch (Throwable ignored) {}
     }
 
-    private static boolean isCoolingFanView(View v, int depth) {
-        if (v == null || depth > 4) return false;
-        String cn = v.getClass().getName().toLowerCase();
-        if (cn.contains("coolingfan") || cn.contains("cooling_fan") || cn.contains("fancontrol") || cn.contains("fansetting")) {
-            return true;
-        }
+    /**
+     * Surgical Cooling Fan card removal:
+     * 1. Finds the exact TextView labeled "Cooling fan settings" (or Chinese equivalent).
+     * 2. Walks UP ONLY while the ancestor contains ZERO protected/non-fan UI (never touches
+     *    ScrollView, ModeShiftBar, Touch Sampling, Q-Chip, or any other panel item!).
+     */
+    private static void hideOnlyCoolingFanCard(View root) {
+        if (root == null) return;
         try {
-            int id = v.getId();
-            if (id != View.NO_ID && v.getResources() != null) {
-                String entry = v.getResources().getResourceEntryName(id).toLowerCase();
-                if (entry.contains("cooling_fan") || entry.contains("coolingfan") || entry.contains("fan_setting") || entry.contains("fan_layout")) {
-                    return true;
+            java.util.ArrayList<View> fanAnchors = new java.util.ArrayList<>(4);
+            findCoolingFanTextViews(root, fanAnchors, 0);
+            for (View anchor : fanAnchors) {
+                View target = resolveExactFanCard(root, anchor);
+                if (target != null && target != root && target.getVisibility() != View.GONE) {
+                    if (!containsProtectedPanelContent(target, 0)) {
+                        target.setVisibility(View.GONE);
+                    }
                 }
             }
         } catch (Throwable ignored) {}
+    }
+
+    private static void findCoolingFanTextViews(View v, java.util.List<View> out, int depth) {
+        if (v == null || depth > 14 || v.getVisibility() == View.GONE) return;
         if (v instanceof TextView) {
             CharSequence cs = ((TextView) v).getText();
             if (cs != null) {
                 String t = cs.toString().toLowerCase();
-                if (t.contains("cooling fan") || t.contains("散热风扇") || t.contains("风冷")) {
+                if (t.contains("cooling fan") || t.contains("fan turns on/off") || t.contains("散热风扇") || t.contains("风冷散热")) {
+                    out.add(v);
+                    return;
+                }
+            }
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                findCoolingFanTextViews(vg.getChildAt(i), out, depth + 1);
+            }
+        }
+    }
+
+    private static View resolveExactFanCard(View root, View leaf) {
+        View cur = leaf;
+        for (int step = 0; step < 6; step++) {
+            if (cur == null || cur == root) break;
+            android.view.ViewParent p = cur.getParent();
+            if (!(p instanceof ViewGroup)) break;
+            ViewGroup parent = (ViewGroup) p;
+            if (parent == root) break;
+            if (isScrollOrListContainer(parent)) break;
+            if (containsProtectedPanelContent(parent, 0)) break;
+            cur = parent;
+        }
+        return cur;
+    }
+
+    private static boolean isScrollOrListContainer(View v) {
+        if (v instanceof ScrollView || v instanceof HorizontalScrollView) return true;
+        String cn = v.getClass().getName().toLowerCase();
+        return cn.contains("scrollview") || cn.contains("recyclerview") || cn.contains("viewpager") || cn.contains("listview");
+    }
+
+    private static boolean containsProtectedPanelContent(View v, int depth) {
+        if (v == null || depth > 10) return false;
+        String cn = v.getClass().getName().toLowerCase();
+        if (cn.contains("modeshift") || cn.contains("samplingrate") || cn.contains("qchip") || cn.contains("qsuper")
+                || cn.contains("gpupanel") || cn.contains("dock")) {
+            return true;
+        }
+        if (v instanceof TextView) {
+            CharSequence cs = ((TextView) v).getText();
+            if (cs != null) {
+                String t = cs.toString().toLowerCase();
+                if (t.contains("battery saver") || t.contains("balanced") || t.contains("monster")
+                        || t.contains("game duration") || t.contains("battery remaining")
+                        || t.contains("performance panel") || t.contains("game tools")
+                        || t.contains("touch") || t.contains("sampling") || t.contains("sensitivity")
+                        || t.contains("frame") || t.contains("resolution") || t.contains("super")
+                        || t.contains("bypass") || t.contains("esports") || t.contains("vibration")
+                        || t.contains("brightness") || t.contains("network") || t.contains("voice")
+                        || t.equals("cpu") || t.equals("gpu") || t.equals("fps")) {
                     return true;
                 }
             }
@@ -635,7 +750,7 @@ public final class MonsterKplToolsHook {
         if (v instanceof ViewGroup) {
             ViewGroup vg = (ViewGroup) v;
             for (int i = 0; i < vg.getChildCount(); i++) {
-                if (isCoolingFanView(vg.getChildAt(i), depth + 1)) return true;
+                if (containsProtectedPanelContent(vg.getChildAt(i), depth + 1)) return true;
             }
         }
         return false;

@@ -53,7 +53,7 @@
     <string name="sec_status_verified">APK Signature Verified (SHA-256)</string>
     <string name="sec_status_tampered">Integrity Check Failed</string>
     <string name="toast_blocked_tamper">Blocked: APK integrity verification failed</string>
-    <string name="dash_subtitle">v10.4 Flagship Red · Dashboard</string>
+    <string name="dash_subtitle">v10.5 Pure Red · Dashboard</string>
     <string name="pill_thermal_guard">THERMAL GUARD</string>
     <string name="pill_manual">MANUAL</string>
     <string name="pill_overdrive">OVERDRIVE</string>
@@ -243,8 +243,8 @@
     <string name="rt_summary">Enables genuine hardware XPQ strictly for natively supported RT titles (zero color wash)</string>
     <string name="monster_3mode_title">MONSTER+ 3-Mode Selector</string>
     <string name="monster_3mode_summary">Unlocks Battery Saver, Balanced, and MONSTER+ in the GameBar</string>
-    <string name="kpl_skin_title">KPL Esports Sidebar Theme</string>
-    <string name="kpl_skin_summary">Applies the official animated KPL Esports GameBar skin</string>
+    <string name="kpl_skin_title">Pure Red Flagship GameBar Theme</string>
+    <string name="kpl_skin_summary">Transforms Vivo GameBar gauges, MONSTER+ &amp; icons into Pure Flagship Red</string>
     <string name="shock_4d_title">4D Game Vibration</string>
     <string name="shock_4d_summary">Enables tactile 4D haptic feedback across Ultra Game Mode apps</string>
     <string name="sidebar_tools_title">Extended Sidebar Tools</string>
@@ -288,7 +288,7 @@
     <string name="dlg_touch_interval">INTERVAL</string>
     <string name="dlg_touch_swipe_here">Swipe rapidly here</string>
     <string name="settings_title">Settings</string>
-    <string name="settings_subtitle">Ultra Game Mode+ · v10.4 Flagship Red</string>
+    <string name="settings_subtitle">Ultra Game Mode+ · v10.5 Pure Red</string>
     <string name="sec_hud_fps">Floating HUD &amp; FPS Stats</string>
     <string name="hud_mode_off">Off</string>
     <string name="hud_mode_fps">FPS</string>
@@ -347,7 +347,7 @@
     <string name="reset_all_title">Stop All &amp; Reset to Defaults</string>
     <string name="reset_all_summary">Stops all runtime tuning, restores stock clocks/thermals/display &amp; resets defaults</string>
     <string name="sec_about_credits">About &amp; Credits</string>
-    <string name="about_version_badge" translatable="false">v10.4 Flagship Red</string>
+    <string name="about_version_badge" translatable="false">v10.5 Pure Red</string>
     <string name="about_author_label">Author · %1$s</string>
     <string name="about_credits_detail">Engineered by Saju Ahmed for iQOO &amp; Vivo OriginOS · Direct Drive Hardware Bypass · Q-Chip Visual Engine · Full CPU/GPU, Display &amp; Touch Suite</string>
     <string name="about_native_shield_fmt">Native JNI Shield (%1$s) · Cert SHA-256: %2$s…</string>

@@ -20,8 +20,8 @@ android {
         applicationId = "com.ultragamemode.plus"
         minSdk = 31
         targetSdk = 35
-        versionCode = 1007
-        versionName = "10.4-FlagshipRed"
+        versionCode = 1008
+        versionName = "10.5-PureRed"
 
         buildConfigField("String", "AUTHOR_NAME", "\"Saju Ahmed\"")
         buildConfigField(
