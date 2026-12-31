@@ -18,7 +18,9 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.widget.AdapterView;
 import android.widget.HorizontalScrollView;
+import android.widget.ViewAnimator;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -118,7 +120,7 @@ public final class MonsterKplToolsHook {
         hookPureRedGameBarWindows(mod);
         hookTouchSamplingAndManipulation(mod, cl);
         hookSidebarToolsAndFilters(mod, cl);
-        HookResolver.log("MonsterKplToolsHook v10.7 Pure Red (Root No-Fan + Live Ping ms) active.");
+        HookResolver.log("MonsterKplToolsHook v10.8 Pure Red (Root No-Fan + Bulletproof Live Ping ms) active.");
     }
 
     private static void hookMonster3Mode(XposedModule mod, ClassLoader cl) {
@@ -726,6 +728,8 @@ public final class MonsterKplToolsHook {
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
     private static final AtomicBoolean PING_LOOP_RUNNING = new AtomicBoolean(false);
     private static volatile WeakReference<TextView> sActivePingView = new WeakReference<>(null);
+    private static volatile WeakReference<View> sActiveAnchorView = new WeakReference<>(null);
+    private static volatile boolean sLoggedPingNetErr = false;
     private static volatile int sLastPingMs = -1;
     private static volatile InetAddress sCachedSgAddr = null;
     private static volatile long sCachedSgTs = 0L;
@@ -949,32 +953,43 @@ public final class MonsterKplToolsHook {
     }
 
     // =========================================================================
-    // Live Real-Time Network Latency (ms) Directly Below FPS in GameBar
+    // Live Real-Time Network Latency (ms) Directly Below FPS in GameBar (v10.8)
     // =========================================================================
-    private static void attachOrRefreshPingUnderFps(View root) {
+    private static void attachOrRefreshPingUnderFps(final View root) {
         if (root == null || !root.isAttachedToWindow()) return;
         try {
+            final TextView fpsLabel = findExactTextLabel(root, "FPS", 0);
+            final TextView cpuLabel = fpsLabel == null ? findExactTextLabel(root, "CPU", 0) : null;
+            final TextView gpuLabel = fpsLabel == null ? findExactTextLabel(root, "GPU", 0) : null;
+            final View anchor = fpsLabel != null ? fpsLabel : cpuLabel;
+
             View existing = root.findViewWithTag(TAG_PING_VIEW);
             if (existing instanceof TextView) {
                 TextView ptv = (TextView) existing;
-                if (ptv.isShown()) {
-                    sActivePingView = new WeakReference<>(ptv);
-                    kickPingLoop();
+                boolean anchorVisible = anchor != null && anchor.isShown();
+                if (!anchorVisible) {
+                    if (ptv.getVisibility() != View.GONE) ptv.setVisibility(View.GONE);
+                    return;
                 }
+                if (ptv.getVisibility() != View.VISIBLE) ptv.setVisibility(View.VISIBLE);
+                alignPingView(ptv, anchor, fpsLabel, cpuLabel, gpuLabel);
+                sActivePingView = new WeakReference<>(ptv);
+                sActiveAnchorView = new WeakReference<>(anchor);
+                kickPingLoop();
                 return;
             }
 
-            TextView fpsLabel = findExactFpsLabel(root, 0);
-            if (fpsLabel == null || !fpsLabel.isShown()) return;
-            TextView fpsValue = findFpsValueBelowLabel(fpsLabel);
-            if (fpsValue == null) return;
+            if (anchor == null || !anchor.isShown()) return;
+            if (fpsLabel == null && gpuLabel == null) return;
 
-            android.view.ViewParent vp = fpsValue.getParent();
-            if (!(vp instanceof ViewGroup)) return;
-            ViewGroup parent = (ViewGroup) vp;
-            if (parent.findViewWithTag(TAG_PING_VIEW) != null) return;
+            final ViewGroup host = resolveSafePingHost(root, anchor);
+            if (host == null) return;
+            if (host.findViewWithTag(TAG_PING_VIEW) != null) return;
 
-            Context ctx = fpsValue.getContext();
+            final Context ctx = host.getContext();
+            host.setClipChildren(false);
+            host.setClipToPadding(false);
+
             final TextView pingTv = new TextView(ctx);
             pingTv.setTag(TAG_PING_VIEW);
             pingTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
@@ -982,71 +997,185 @@ public final class MonsterKplToolsHook {
             pingTv.setSingleLine(true);
             pingTv.setIncludeFontPadding(false);
             pingTv.setGravity(Gravity.CENTER);
+            pingTv.setElevation(dp(ctx, 8));
             applyPingTextAndColor(pingTv, sLastPingMs);
 
-            if (parent instanceof LinearLayout && ((LinearLayout) parent).getOrientation() == LinearLayout.VERTICAL) {
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                lp.gravity = Gravity.CENTER_HORIZONTAL;
-                lp.topMargin = dp(ctx, 2);
-                int idx = parent.indexOfChild(fpsValue);
-                parent.addView(pingTv, idx >= 0 ? idx + 1 : parent.getChildCount(), lp);
-            } else {
-                ViewGroup.LayoutParams lp = new ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                parent.addView(pingTv, lp);
-                final int gapPx = dp(ctx, 2);
-                final Runnable align = () -> {
-                    if (!fpsValue.isAttachedToWindow() || !pingTv.isAttachedToWindow()) return;
-                    int fw = fpsValue.getWidth();
-                    int fh = fpsValue.getHeight();
-                    int pw = pingTv.getWidth();
-                    if (fw <= 0 || fh <= 0 || pw <= 0) return;
-                    float cx = fpsValue.getLeft() + fw * 0.5f;
-                    float ty = fpsValue.getBottom() + gapPx;
-                    pingTv.setTranslationX(cx - pw * 0.5f - pingTv.getLeft());
-                    pingTv.setTranslationY(ty - pingTv.getTop());
-                };
-                View.OnLayoutChangeListener lcl = (v, l, t, r, b, ol, ot, or2, ob) -> align.run();
-                fpsValue.addOnLayoutChangeListener(lcl);
-                pingTv.addOnLayoutChangeListener(lcl);
-                pingTv.post(align);
-            }
+            ViewGroup.LayoutParams lp = new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+            );
+            host.addView(pingTv, lp);
+
+            final Runnable alignTask = () -> alignPingView(pingTv, anchor, fpsLabel, cpuLabel, gpuLabel);
+            View.OnLayoutChangeListener lcl = (v, l, t, r, b, ol, ot, or2, ob) -> alignTask.run();
+            anchor.addOnLayoutChangeListener(lcl);
+            host.addOnLayoutChangeListener(lcl);
+            pingTv.addOnLayoutChangeListener(lcl);
+            pingTv.post(alignTask);
+            pingTv.postDelayed(alignTask, 120L);
 
             sActivePingView = new WeakReference<>(pingTv);
+            sActiveAnchorView = new WeakReference<>(anchor);
             kickPingLoop();
-            HookResolver.log("Attached live ms latency badge below FPS.");
-        } catch (Throwable ignored) {}
+            HookResolver.log("Attached live ms latency badge below FPS in host=" + host.getClass().getSimpleName());
+        } catch (Throwable t) {
+            HookResolver.warn("attachOrRefreshPingUnderFps err", t);
+        }
     }
 
-    private static TextView findExactFpsLabel(View v, int depth) {
-        if (v == null || depth > 24 || v.getVisibility() == View.GONE) return null;
+    /**
+     * Walks UP from the FPS/CPU label to find a safe non-clipping, non-switcher,
+     * non-LinearLayout container (e.g., ConstraintLayout / RelativeLayout / FrameLayout)
+     * that spans the top Performance Panel gauge area.
+     */
+    private static ViewGroup resolveSafePingHost(View root, View anchor) {
+        ViewGroup fallback = null;
+        int minW = dp(anchor.getContext(), 140);
+        int minH = dp(anchor.getContext(), 85);
+
+        android.view.ViewParent p = anchor.getParent();
+        int steps = 0;
+        while (p instanceof ViewGroup && steps < 14) {
+            ViewGroup vg = (ViewGroup) p;
+            boolean unsafe = (vg instanceof LinearLayout)
+                    || (vg instanceof ViewAnimator)
+                    || (vg instanceof AdapterView)
+                    || isScrollOrListContainer(vg);
+            if (!unsafe) {
+                if (fallback == null) fallback = vg;
+                if (vg.getWidth() >= minW && vg.getHeight() >= minH) {
+                    return vg;
+                }
+            }
+            if (vg == root) break;
+            p = vg.getParent();
+            steps++;
+        }
+        if (fallback != null) return fallback;
+        if (root instanceof ViewGroup && !(root instanceof LinearLayout) && !(root instanceof ViewAnimator)) {
+            return (ViewGroup) root;
+        }
+        return null;
+    }
+
+    private static void alignPingView(TextView pingTv, View anchor,
+                                      TextView fpsLabel, TextView cpuLabel, TextView gpuLabel) {
+        if (pingTv == null || anchor == null) return;
+        if (!pingTv.isAttachedToWindow() || !anchor.isAttachedToWindow()) return;
+        if (!anchor.isShown()) {
+            if (pingTv.getVisibility() != View.GONE) pingTv.setVisibility(View.GONE);
+            return;
+        }
+        if (pingTv.getVisibility() != View.VISIBLE) pingTv.setVisibility(View.VISIBLE);
+
+        android.view.ViewParent hp = pingTv.getParent();
+        if (!(hp instanceof ViewGroup)) return;
+        ViewGroup host = (ViewGroup) hp;
+
+        int pw = pingTv.getWidth();
+        int ph = pingTv.getHeight();
+        if (pw <= 0 || ph <= 0) {
+            pingTv.measure(
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            );
+            pw = pingTv.getMeasuredWidth();
+            ph = pingTv.getMeasuredHeight();
+        }
+        if (pw <= 0 || ph <= 0) return;
+
+        int[] hostPos = new int[2];
+        host.getLocationInWindow(hostPos);
+        Context ctx = pingTv.getContext();
+
+        float targetCenterWinX;
+        float targetTopWinY;
+
+        if (fpsLabel != null && fpsLabel.isShown() && fpsLabel.getWidth() > 0) {
+            int[] lPos = new int[2];
+            fpsLabel.getLocationInWindow(lPos);
+            targetCenterWinX = lPos[0] + fpsLabel.getWidth() * 0.5f;
+
+            // Optional exact FPS digit TextView right below "FPS"
+            TextView fpsNum = scanNumericBelow(host, fpsLabel);
+            if (fpsNum != null && fpsNum.getHeight() > 0) {
+                int[] nPos = new int[2];
+                fpsNum.getLocationInWindow(nPos);
+                targetTopWinY = nPos[1] + fpsNum.getHeight() + dp(ctx, 3);
+            } else {
+                // Works even when Vivo renders "89" with a custom non-TextView rolling digit widget!
+                targetTopWinY = lPos[1] + fpsLabel.getHeight() + dp(ctx, 32);
+            }
+        } else if (cpuLabel != null && gpuLabel != null && cpuLabel.isShown() && gpuLabel.isShown()) {
+            int[] cPos = new int[2];
+            int[] gPos = new int[2];
+            cpuLabel.getLocationInWindow(cPos);
+            gpuLabel.getLocationInWindow(gPos);
+            float cCx = cPos[0] + cpuLabel.getWidth() * 0.5f;
+            float gCx = gPos[0] + gpuLabel.getWidth() * 0.5f;
+            targetCenterWinX = (cCx + gCx) * 0.5f;
+            targetTopWinY = Math.max(cPos[1], gPos[1]) + dp(ctx, 52);
+        } else {
+            return;
+        }
+
+        // Clamp cleanly above "Game duration" row so it NEVER overlaps lower metrics
+        TextView gdTv = findContainingTextLabel(host, "game duration", "游戏时长", 0);
+        if (gdTv != null && gdTv.isShown() && gdTv.getHeight() > 0) {
+            int[] gdPos = new int[2];
+            gdTv.getLocationInWindow(gdPos);
+            float maxTopY = gdPos[1] - ph - dp(ctx, 4);
+            if (maxTopY > hostPos[1] && targetTopWinY > maxTopY) {
+                targetTopWinY = maxTopY;
+            }
+        }
+
+        float localCenterX = targetCenterWinX - hostPos[0];
+        float localTopY = targetTopWinY - hostPos[1];
+
+        pingTv.setTranslationX(localCenterX - pw * 0.5f - pingTv.getLeft());
+        pingTv.setTranslationY(localTopY - pingTv.getTop());
+    }
+
+    private static TextView findExactTextLabel(View v, String exact, int depth) {
+        if (v == null || depth > 30 || v.getVisibility() == View.GONE) return null;
+        if (v.getTag() != null && v.getTag().equals(TAG_PING_VIEW)) return null;
         if (v instanceof TextView) {
             CharSequence cs = ((TextView) v).getText();
-            if (cs != null && "FPS".equalsIgnoreCase(cs.toString().trim())) {
+            if (cs != null && exact.equalsIgnoreCase(cs.toString().trim())) {
                 return (TextView) v;
             }
         }
         if (v instanceof ViewGroup) {
             ViewGroup vg = (ViewGroup) v;
             for (int i = 0; i < vg.getChildCount(); i++) {
-                TextView found = findExactFpsLabel(vg.getChildAt(i), depth + 1);
+                TextView found = findExactTextLabel(vg.getChildAt(i), exact, depth + 1);
                 if (found != null) return found;
             }
         }
         return null;
     }
 
-    private static TextView findFpsValueBelowLabel(TextView fpsLabel) {
-        android.view.ViewParent p = fpsLabel.getParent();
-        if (!(p instanceof ViewGroup)) return null;
-        ViewGroup container = (ViewGroup) p;
-        // Check immediate parent first; if fpsLabel is alone inside a wrapper, check grandparent
-        TextView match = scanNumericBelow(container, fpsLabel);
-        if (match == null && container.getParent() instanceof ViewGroup) {
-            match = scanNumericBelow((ViewGroup) container.getParent(), fpsLabel);
+    private static TextView findContainingTextLabel(View v, String sub1, String sub2, int depth) {
+        if (v == null || depth > 16 || v.getVisibility() == View.GONE) return null;
+        if (v.getTag() != null && v.getTag().equals(TAG_PING_VIEW)) return null;
+        if (v instanceof TextView) {
+            CharSequence cs = ((TextView) v).getText();
+            if (cs != null) {
+                String low = cs.toString().trim().toLowerCase();
+                if (low.contains(sub1) || low.contains(sub2)) {
+                    return (TextView) v;
+                }
+            }
         }
-        return match;
+        if (v instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                TextView found = findContainingTextLabel(vg.getChildAt(i), sub1, sub2, depth + 1);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     private static TextView scanNumericBelow(ViewGroup group, TextView fpsLabel) {
@@ -1055,12 +1184,12 @@ public final class MonsterKplToolsHook {
         int lCx = lPos[0] + fpsLabel.getWidth() / 2;
         int lTop = lPos[1];
         int lBottom = lPos[1] + fpsLabel.getHeight();
-        int maxDx = dp(fpsLabel.getContext(), 34);
-        int maxDy = dp(fpsLabel.getContext(), 56);
+        int maxDx = dp(fpsLabel.getContext(), 40);
+        int maxDy = dp(fpsLabel.getContext(), 64);
 
         TextView best = null;
         int bestDist = Integer.MAX_VALUE;
-        java.util.ArrayList<TextView> allTvs = new java.util.ArrayList<>(16);
+        java.util.ArrayList<TextView> allTvs = new java.util.ArrayList<>(24);
         collectVisibleTextViews(group, allTvs, 0);
         for (TextView tv : allTvs) {
             if (tv == fpsLabel) continue;
@@ -1095,7 +1224,7 @@ public final class MonsterKplToolsHook {
     }
 
     private static void collectVisibleTextViews(View v, java.util.List<TextView> out, int depth) {
-        if (v == null || depth > 8 || v.getVisibility() != View.VISIBLE) return;
+        if (v == null || depth > 12 || v.getVisibility() != View.VISIBLE) return;
         if (v instanceof TextView) {
             out.add((TextView) v);
             return;
@@ -1113,7 +1242,7 @@ public final class MonsterKplToolsHook {
         String text = ms >= 0 ? (ms + " ms") : "-- ms";
         int color;
         if (ms < 0) {
-            color = 0xFFAAAAB4; // Soft silver gray
+            color = 0xFFAAAAB4; // Soft silver gray while probing
         } else if (ms <= 55) {
             color = 0xFF38E878; // Neon emerald green (stays bright green through PURE_RED_FILTER)
         } else if (ms <= 95) {
@@ -1133,17 +1262,23 @@ public final class MonsterKplToolsHook {
             try {
                 while (true) {
                     TextView tv = sActivePingView.get();
-                    if (tv == null || !tv.isAttachedToWindow() || !tv.isShown()) {
+                    View anchor = sActiveAnchorView.get();
+                    if (tv == null || anchor == null
+                            || !tv.isAttachedToWindow() || !anchor.isAttachedToWindow()
+                            || !anchor.isShown()) {
                         break;
                     }
                     final int ms = measureRealLatencyMs();
                     sLastPingMs = ms;
                     final TextView target = sActivePingView.get();
-                    if (target == null || !target.isAttachedToWindow() || !target.isShown()) {
+                    final View curAnchor = sActiveAnchorView.get();
+                    if (target == null || curAnchor == null
+                            || !target.isAttachedToWindow() || !curAnchor.isAttachedToWindow()
+                            || !curAnchor.isShown()) {
                         break;
                     }
                     MAIN_HANDLER.post(() -> {
-                        if (target.isAttachedToWindow() && target.isShown()) {
+                        if (target.isAttachedToWindow() && curAnchor.isAttachedToWindow() && curAnchor.isShown()) {
                             applyPingTextAndColor(target, ms);
                         }
                     });
@@ -1159,11 +1294,10 @@ public final class MonsterKplToolsHook {
     }
 
     /**
-     * Measures pure TCP SYN->SYN-ACK RTT (ms) to AWS Singapore (PUBG Mobile Asia region hub),
+     * Measures real TCP SYN->SYN-ACK RTT (ms) to AWS Singapore (PUBG Mobile Asia region hub),
      * falling back to 1.1.1.1:443 and 8.8.8.8:53 if unreachable. Zero shell forks, ~0% CPU.
      */
     private static int measureRealLatencyMs() {
-        // 1. Primary: AWS Singapore (same Asia gaming hub as PUBG Mobile Asia servers)
         try {
             long now = SystemClock.elapsedRealtime();
             InetAddress sg = sCachedSgAddr;
@@ -1176,16 +1310,24 @@ public final class MonsterKplToolsHook {
             if (ms >= 0) return ms;
         } catch (Throwable ignored) {}
 
-        // 2. Fallback: Cloudflare / Google DNS edge
         int cf = tcpConnectRttMs("1.1.1.1", 443, 1000);
         if (cf >= 0) return cf;
-        return tcpConnectRttMs("8.8.8.8", 53, 1000);
+
+        int gg = tcpConnectRttMs("8.8.8.8", 53, 1000);
+        if (gg >= 0) return gg;
+
+        if (!sLoggedPingNetErr) {
+            sLoggedPingNetErr = true;
+            HookResolver.log("Live ping probe unreachable (check GameCube network access).");
+        }
+        return -1;
     }
 
     private static int tcpConnectRttMs(InetAddress addr, int port, int timeoutMs) {
         if (addr == null) return -1;
         long start = SystemClock.elapsedRealtime();
         try (Socket s = new Socket()) {
+            s.setTcpNoDelay(true);
             s.connect(new InetSocketAddress(addr, port), timeoutMs);
             return (int) Math.max(1L, SystemClock.elapsedRealtime() - start);
         } catch (Throwable ignored) {
@@ -1196,6 +1338,7 @@ public final class MonsterKplToolsHook {
     private static int tcpConnectRttMs(String host, int port, int timeoutMs) {
         long start = SystemClock.elapsedRealtime();
         try (Socket s = new Socket()) {
+            s.setTcpNoDelay(true);
             s.connect(new InetSocketAddress(host, port), timeoutMs);
             return (int) Math.max(1L, SystemClock.elapsedRealtime() - start);
         } catch (Throwable ignored) {
