@@ -36,6 +36,7 @@ public class UltraGameModeEntry extends XposedModule {
     private volatile boolean gameCubeHooked = false;
     private volatile boolean gameWatchHooked = false;
     private static final ThreadLocal<Boolean> IN_PROP_HOOK = ThreadLocal.withInitial(() -> Boolean.FALSE);
+    public static final ThreadLocal<StringBuilder> PROP_SNOOP = new ThreadLocal<>();
 
     private static final Map<String, String> CAPABILITY_PROPS = new HashMap<>();
     static {
@@ -68,7 +69,7 @@ public class UltraGameModeEntry extends XposedModule {
                 return;
             }
             UltraConf.init(this, this.processName);
-            HookResolver.log("v10.6 Pure Red (" + NativeShield.author() + ") loaded in " + this.processName);
+            HookResolver.log("v10.7 Pure Red (" + NativeShield.author() + ") loaded in " + this.processName);
             if (isTargetProcess(this.processName)) {
                 installSystemPropertyOverrides();
             }
@@ -199,7 +200,20 @@ public class UltraGameModeEntry extends XposedModule {
     private static String resolvePropOverride(String key) {
         if (key == null || key.isEmpty()) return null;
         String lowKey = key.toLowerCase();
-        if (lowKey.contains("cooling_fan") || lowKey.contains("coolingfan") || lowKey.contains("game_fan")) {
+        StringBuilder snoop = PROP_SNOOP.get();
+        if (snoop != null && snoop.length() < 1024) {
+            snoop.append(lowKey).append(';');
+        }
+        if (lowKey.contains("cooling_fan") || lowKey.contains("coolingfan") || lowKey.contains("game_fan")
+                || lowKey.contains("support_fan") || lowKey.contains("support.fan")
+                || lowKey.contains("fan_support") || lowKey.contains("fan.support")
+                || lowKey.contains("builtin_fan") || lowKey.contains("built_in_fan")
+                || lowKey.contains("active_cool") || lowKey.contains("air_cool")
+                || lowKey.contains("cooler_support") || lowKey.contains("back_clip")
+                || lowKey.contains("backclip") || lowKey.contains("vivo.fan")
+                || lowKey.contains("iqoo.fan") || lowKey.contains("fan_enable")
+                || lowKey.contains("turbine") || lowKey.contains("blower")
+                || lowKey.contains("heat_dissip")) {
             return "0";
         }
         if (IntegrityGuard.isTampered(null)) return null;

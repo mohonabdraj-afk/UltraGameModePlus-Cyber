@@ -12,7 +12,15 @@ import android.os.Build;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.graphics.Typeface;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -29,9 +37,13 @@ import java.security.CodeSource;
 import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.HashSet;
-import java.util.Collections;
+import java.lang.ref.WeakReference;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.util.Set;
-import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -106,7 +118,7 @@ public final class MonsterKplToolsHook {
         hookPureRedGameBarWindows(mod);
         hookTouchSamplingAndManipulation(mod, cl);
         hookSidebarToolsAndFilters(mod, cl);
-        HookResolver.log("MonsterKplToolsHook v10.6 Pure Red (No-Fan) active.");
+        HookResolver.log("MonsterKplToolsHook v10.7 Pure Red (Root No-Fan + Live Ping ms) active.");
     }
 
     private static void hookMonster3Mode(XposedModule mod, ClassLoader cl) {
@@ -491,12 +503,13 @@ public final class MonsterKplToolsHook {
         }
 
         // Game Filters, Display Enhance, Camera, Audio Spatializer, Chronometer, Bypass Charge
+        // Fan-safe smart hooks: auto-detect & return FALSE if any obfuscated method checks cooling fan!
         for (String m : new String[]{"i1", "j1", "k1", "A1", "p1", "L1", "y0", "Q0", "g1",
                 "X1", "P1", "M1", "J0", "i2", "F0", "m1", "Q1", "q0", "w1", "x1"}) {
-            HookResolver.hookReturnTrue(mod, cl, "com.vivo.common.a", m, MonsterKplToolsHook::toolsOn);
+            hookToolBoolFanSafe(mod, cl, "com.vivo.common.a", m);
         }
         for (String m : new String[]{"W0", "G0", "t1", "Y1", "Z1", "B1", "C1", "D0"}) {
-            HookResolver.hookReturnTrue(mod, cl, "com.vivo.common.a", m, MonsterKplToolsHook::toolsOn, Context.class);
+            hookToolBoolFanSafe(mod, cl, "com.vivo.common.a", m, Context.class);
         }
         HookResolver.hookReturnConst(mod, cl, "com.vivo.common.a", "A", 0, MonsterKplToolsHook::toolsOn);
         HookResolver.hookReturnFalse(mod, cl, "com.vivo.common.a", "a0", MonsterKplToolsHook::toolsOn, String.class);
@@ -537,9 +550,9 @@ public final class MonsterKplToolsHook {
         if (!HookResolver.hookReturnTrue(mod, cl, "lg.l", "b", MonsterKplToolsHook::toolsOn, Context.class, String.class)) {
             HookResolver.hookReturnTrue(mod, cl, "qg.l", "b", MonsterKplToolsHook::toolsOn, Context.class, String.class);
         }
-        HookResolver.hookReturnTrue(mod, cl, "com.vivo.gameassistant.utils.i0", "Z0", MonsterKplToolsHook::toolsOn, String.class);
+        hookToolBoolFanSafe(mod, cl, "com.vivo.gameassistant.utils.i0", "Z0", String.class);
         for (String m : new String[]{"t0", "a1", "b1", "d1", "e1"}) {
-            HookResolver.hookReturnTrue(mod, cl, "com.vivo.gameassistant.utils.i0", m, MonsterKplToolsHook::toolsOn, Context.class);
+            hookToolBoolFanSafe(mod, cl, "com.vivo.gameassistant.utils.i0", m, Context.class);
         }
         if (!HookResolver.hookReturnTrue(mod, cl, "ok.b", "Z", MonsterKplToolsHook::toolsOn)) {
             HookResolver.hookReturnTrue(mod, cl, "tk.b", "Z", MonsterKplToolsHook::toolsOn);
@@ -588,15 +601,79 @@ public final class MonsterKplToolsHook {
         }
     }
 
+    private static final ConcurrentHashMap<String, Boolean> sDetectedFanMethods = new ConcurrentHashMap<>();
+
+    private static boolean isFanKeyword(String raw) {
+        if (raw == null || raw.isEmpty()) return false;
+        String low = raw.toLowerCase();
+        return low.contains("cooling_fan") || low.contains("coolingfan") || low.contains("air_cool")
+                || low.contains("active_cool") || low.contains("cooler") || low.contains("back_clip")
+                || low.contains("backclip") || low.contains("fan_") || low.contains("_fan")
+                || low.contains(".fan") || low.contains("gamefan") || low.contains("fancard")
+                || low.contains("fanview") || low.contains("fansetting") || low.contains("fancontrol")
+                || low.contains("turbine") || low.contains("blower") || low.contains("radiator")
+                || low.contains("heat_dissip") || low.contains("air_duct") || low.contains("wind_cool");
+    }
+
+    private static void hookToolBoolFanSafe(XposedModule mod, ClassLoader cl, String clsName,
+                                            String methodName, Class<?>... params) {
+        final String key = clsName + "#" + methodName;
+        HookResolver.hook(mod, cl, clsName, methodName, params, chain -> {
+            Boolean knownFan = sDetectedFanMethods.get(key);
+            if (Boolean.TRUE.equals(knownFan)) {
+                return Boolean.FALSE;
+            }
+            if (!toolsOn()) {
+                return chain.proceed();
+            }
+            if (knownFan == null) {
+                boolean fanCaller = false;
+                try {
+                    StackTraceElement[] st = Thread.currentThread().getStackTrace();
+                    int limit = Math.min(st.length, 16);
+                    for (int i = 2; i < limit; i++) {
+                        if (isFanKeyword(st[i].getClassName()) || isFanKeyword(st[i].getMethodName())) {
+                            fanCaller = true;
+                            break;
+                        }
+                    }
+                } catch (Throwable ignored) {}
+
+                if (fanCaller) {
+                    sDetectedFanMethods.put(key, Boolean.TRUE);
+                    HookResolver.log("Root blocked fan gate (caller): " + key);
+                    return Boolean.FALSE;
+                }
+
+                // Probe native implementation ONCE while snooping SystemProperties keys
+                StringBuilder snoop = new StringBuilder(128);
+                UltraGameModeEntry.PROP_SNOOP.set(snoop);
+                try {
+                    chain.proceed();
+                } catch (Throwable ignored) {
+                } finally {
+                    UltraGameModeEntry.PROP_SNOOP.remove();
+                }
+                if (isFanKeyword(snoop.toString())) {
+                    sDetectedFanMethods.put(key, Boolean.TRUE);
+                    HookResolver.log("Root blocked fan gate (prop): " + key + " -> " + snoop);
+                    return Boolean.FALSE;
+                }
+                sDetectedFanMethods.put(key, Boolean.FALSE);
+            }
+            return Boolean.TRUE;
+        });
+    }
+
     private static Boolean classifyFunction(String fn) {
         if (fn == null) return null;
         String up = fn.toUpperCase();
         if (up.contains("BLACK_LIST") || up.contains("BLACK_IRIS") || up.contains("HIGH_FPS_LIMIT")
-                || up.contains("COOLING_FAN") || up.contains("COOLINGFAN") || up.contains("AIR_COOL")
-                || up.contains("COOLER") || up.contains("BACK_CLIP") || up.contains("BACKCLIP")
-                || up.contains("FAN_") || up.contains("_FAN") || up.equals("FAN")
-                || up.contains("TURBINE") || up.contains("BLOWER") || up.contains("WIND")
-                || up.contains("HEAT_DISSIP") || up.contains("AIR_DUCT") || up.contains("ACTIVE_COOL")) {
+                || up.contains("COOLING") || up.contains("COOLER") || up.contains("AIR_COOL")
+                || up.contains("ACTIVE_COOL") || up.contains("BACK_CLIP") || up.contains("BACKCLIP")
+                || up.contains("FAN") || up.contains("TURBINE") || up.contains("BLOWER")
+                || up.contains("WIND") || up.contains("RADIATOR") || up.contains("HEAT_DISSIP")
+                || up.contains("AIR_DUCT") || up.contains("VENT")) {
             return Boolean.FALSE;
         }
         if (up.contains("RAY_TRAC") || up.contains("XPQ") || up.contains("LIGHT_TRACK")) {
@@ -605,7 +682,26 @@ public final class MonsterKplToolsHook {
         if (PASS_THROUGH_FUNCS.contains(fn) || PASS_THROUGH_FUNCS.contains(up)) {
             return null;
         }
-        return Boolean.TRUE;
+        // Strict allowlist for known beneficial GameBar features; pass-through unknown hardware features to stock ROM!
+        if (up.contains("MONSTER") || up.contains("KPL") || up.contains("TOUCH")
+                || up.contains("SAMPLING") || up.contains("MANIPUL") || up.contains("FILTER")
+                || up.contains("DISPLAY") || up.contains("ENHANCE") || up.contains("AUDIO")
+                || up.contains("SOUND") || up.contains("VOICE") || up.contains("SHOCK")
+                || up.contains("VIBRAT") || up.contains("BYPASS") || up.contains("DIRECT_CHARGE")
+                || up.contains("MEMC") || up.contains("FRAME") || up.contains("INTERP")
+                || up.contains("SUPER_RES") || up.contains("VSR") || up.contains("VAA")
+                || up.contains("ESPORT") || up.contains("CAMERA") || up.contains("CHRO")
+                || up.contains("GPU") || up.contains("FPS") || up.contains("NETWORK")
+                || up.contains("HAWKEYE") || up.contains("HDR") || up.contains("RATIO")
+                || up.contains("RECORD") || up.contains("SCREENSHOT") || up.contains("BRIGHTNESS")
+                || up.contains("SMALL_WINDOW") || up.contains("NOTI") || up.contains("CALL")
+                || up.contains("MISTOUCH") || up.contains("LOCK") || up.contains("EYE_CARE")
+                || up.contains("GESTURE") || up.contains("OFFSCREEN") || up.contains("SUSPEND")
+                || up.contains("PROJECTION") || up.contains("GAME_PAD") || up.contains("PLAY_MATE")
+                || up.contains("DEATH_REPLAY") || up.contains("HIGHLIGHT")) {
+            return Boolean.TRUE;
+        }
+        return null;
     }
 
     private static final String SKIN_MARKER = ".red_v104_ready";
@@ -626,70 +722,50 @@ public final class MonsterKplToolsHook {
         return null;
     }
 
-    private static final int TAG_FAN_HIDDEN = 0x55474D46; // "UGMF"
-    private static final Set<View> HIDDEN_FAN_VIEWS = Collections.synchronizedSet(
-            Collections.newSetFromMap(new WeakHashMap<>())
-    );
+    private static final int TAG_PING_VIEW = 0x55474D50; // "UGMP"
+    private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
+    private static final AtomicBoolean PING_LOOP_RUNNING = new AtomicBoolean(false);
+    private static volatile WeakReference<TextView> sActivePingView = new WeakReference<>(null);
+    private static volatile int sLastPingMs = -1;
+    private static volatile InetAddress sCachedSgAddr = null;
+    private static volatile long sCachedSgTs = 0L;
+
+    private static int dp(Context ctx, float dp) {
+        if (ctx == null || ctx.getResources() == null) return Math.round(dp * 3f);
+        return Math.round(TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP, dp, ctx.getResources().getDisplayMetrics()));
+    }
 
     private static void attachFlagshipRedAndFanGuard(final View root) {
         if (root == null) return;
         applyPureRedEffect(root);
-        hideOnlyCoolingFanCard(root);
 
-        final Runnable scanTask = () -> {
+        final Runnable refreshTask = () -> {
             applyPureRedEffect(root);
-            hideOnlyCoolingFanCard(root);
+            hideFanIfStillPresent(root);
+            attachOrRefreshPingUnderFps(root);
         };
-        root.post(scanTask);
-        root.postDelayed(scanTask, 150L);
-        root.postDelayed(scanTask, 450L);
+        root.post(refreshTask);
+        root.postDelayed(refreshTask, 200L);
 
         if (Boolean.TRUE.equals(root.getTag(TAG_RED_THEME_HOOKED))) return;
         root.setTag(TAG_RED_THEME_HOOKED, Boolean.TRUE);
 
-        // Trailing-edge debounced layout scanner (NEVER drops the final layout after slide-in/tab-switch!)
-        final boolean[] scanScheduled = new boolean[]{false};
-        final Runnable debouncedScan = new Runnable() {
-            @Override
-            public void run() {
-                scanScheduled[0] = false;
-                applyPureRedEffect(root);
-                hideOnlyCoolingFanCard(root);
-            }
+        final boolean[] scheduled = new boolean[]{false};
+        final Runnable debounced = () -> {
+            scheduled[0] = false;
+            applyPureRedEffect(root);
+            hideFanIfStillPresent(root);
+            attachOrRefreshPingUnderFps(root);
         };
 
         try {
-            root.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
-                @Override
-                public void onGlobalLayout() {
-                    enforceHiddenFanViews();
-                    if (!scanScheduled[0]) {
-                        scanScheduled[0] = true;
-                        root.postDelayed(debouncedScan, 60L);
-                    }
+            root.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+                if (!scheduled[0]) {
+                    scheduled[0] = true;
+                    root.postDelayed(debounced, 120L);
                 }
             });
-            // PreDraw O(1) lock: if GameCube flips a hidden fan card back to VISIBLE on a 1s telemetry tick,
-            // snap it right back to GONE before a single frame renders!
-            root.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
-                @Override
-                public boolean onPreDraw() {
-                    enforceHiddenFanViews();
-                    return true;
-                }
-            });
-        } catch (Throwable ignored) {}
-    }
-
-    private static void enforceHiddenFanViews() {
-        try {
-            synchronized (HIDDEN_FAN_VIEWS) {
-                for (View v : HIDDEN_FAN_VIEWS) {
-                    if (v != null && v.getVisibility() != View.GONE) {
-                        v.setVisibility(View.GONE);
-                    }
-                }
-            }
         } catch (Throwable ignored) {}
     }
 
@@ -704,187 +780,132 @@ public final class MonsterKplToolsHook {
         } catch (Throwable ignored) {}
     }
 
-    /**
-     * Surgical Cooling Fan card removal (v10.6):
-     * 1. Scans up to depth 36 across the entire GameBar tree for cooling-fan class names,
-     *    resource IDs, or exact "Cooling fan settings" / "Fan turns on/off" TextViews.
-     * 2. Walks up ONLY while the container has ZERO protected Performance Panel content
-     *    (never hides ModeShiftBar, gauges, Touch Sampling, Q-Chip, or ScrollView/RecyclerView).
-     * 3. If Vivo placed fan rows directly inside a shared container, also hides the companion
-     *    fan controls (turbine, Quiet/Smart/Fast slider, Off/On switch) inside that container
-     *    while leaving every non-fan item 100% untouched.
-     * 4. Locks every hidden fan view so telemetry refreshes can never make it reappear.
-     */
-    private static void hideOnlyCoolingFanCard(View root) {
-        if (root == null) return;
+    // =========================================================================
+    // Safe, Non-Destructive Cooling Fan Cleanup Fallback (Zero Blank Panel!)
+    // =========================================================================
+    private static void hideFanIfStillPresent(View root) {
+        if (root == null || !root.isAttachedToWindow()) return;
         try {
-            java.util.ArrayList<View> fanAnchors = new java.util.ArrayList<>(8);
-            findCoolingFanAnchors(root, fanAnchors, 0);
-            if (fanAnchors.isEmpty()) return;
+            int rootH = root.getHeight();
+            java.util.ArrayList<TextView> titleViews = new java.util.ArrayList<>(2);
+            java.util.ArrayList<View> bodyAnchors = new java.util.ArrayList<>(4);
+            scanFanElements(root, titleViews, bodyAnchors, 0);
+            if (titleViews.isEmpty() && bodyAnchors.isEmpty()) return;
 
-            for (View anchor : fanAnchors) {
-                View target = resolveExactFanCard(root, anchor);
-                if (target != null && target != root && !containsProtectedPanelContent(target, 0)) {
-                    hideFanViewPermanently(target);
-                    hideAdjacentDividerAbove(target);
+            // 1. Cleanly hide "Cooling fan settings" title + its right-side '>' chevron arrow
+            for (TextView tv : titleViews) {
+                if (tv.getVisibility() == View.GONE) continue;
+                View smallRow = findSmallSafeFanContainer(root, tv, rootH, dp(tv.getContext(), 76));
+                if (smallRow != null) {
+                    smallRow.setVisibility(View.GONE);
+                } else {
+                    // Flat ConstraintLayout case: hide the title TextView AND its same-row '>' ImageView sibling!
+                    hideSameRowArrowSibling(tv);
+                    tv.setVisibility(View.GONE);
                 }
             }
 
-            // Second pass: if any companion fan controls (turbine / Quiet-Smart-Fast / Off-On) sit as
-            // direct siblings in the same container (because the parent also holds ModeShiftBar),
-            // hide ONLY those fan companion leaves without touching protected items.
-            java.util.ArrayList<View> companions = new java.util.ArrayList<>(8);
-            findFanCompanionViews(root, companions, 0);
-            for (View comp : companions) {
-                View target = resolveExactFanCard(root, comp);
-                if (target != null && target != root && !containsProtectedPanelContent(target, 0)) {
-                    hideFanViewPermanently(target);
+            // 2. Cleanly hide the fan control card (turbine + Quiet/Smart/Fast + Off/On)
+            for (View anchor : bodyAnchors) {
+                if (anchor.getVisibility() == View.GONE) continue;
+                View card = findSmallSafeFanContainer(root, anchor, rootH, rootH > 0 ? (int) (rootH * 0.42f) : 600);
+                if (card != null) {
+                    card.setVisibility(View.GONE);
+                } else if (!containsProtectedPanelContent(anchor, 0)) {
+                    anchor.setVisibility(View.GONE);
                 }
             }
         } catch (Throwable ignored) {}
     }
 
-    private static void hideFanViewPermanently(View v) {
-        if (v == null) return;
-        boolean firstTime = !Boolean.TRUE.equals(v.getTag(TAG_FAN_HIDDEN));
-        v.setTag(TAG_FAN_HIDDEN, Boolean.TRUE);
-        HIDDEN_FAN_VIEWS.add(v);
-        if (v.getVisibility() != View.GONE) {
-            v.setVisibility(View.GONE);
-        }
-        v.setAlpha(0f);
-        try {
-            ViewGroup.LayoutParams lp = v.getLayoutParams();
-            if (lp != null && lp.height != 0) {
-                lp.height = 0;
-                if (lp instanceof ViewGroup.MarginLayoutParams) {
-                    ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) lp;
-                    mlp.topMargin = 0;
-                    mlp.bottomMargin = 0;
-                }
-                v.setLayoutParams(lp);
-            }
-        } catch (Throwable ignored) {}
-        if (firstTime) {
-            HookResolver.log("Hid cooling fan view: " + v.getClass().getSimpleName());
-        }
-    }
+    private static void scanFanElements(View v, java.util.List<TextView> titles,
+                                        java.util.List<View> bodies, int depth) {
+        if (v == null || depth > 28 || v.getVisibility() == View.GONE) return;
+        if (v.getTag() != null && v.getTag().equals(TAG_PING_VIEW)) return;
 
-    private static void hideAdjacentDividerAbove(View target) {
-        try {
-            android.view.ViewParent p = target.getParent();
-            if (!(p instanceof ViewGroup)) return;
-            ViewGroup vg = (ViewGroup) p;
-            int idx = vg.indexOfChild(target);
-            if (idx <= 0) return;
-            View prev = vg.getChildAt(idx - 1);
-            if (prev == null || prev instanceof ViewGroup || prev instanceof TextView) return;
-            int h = prev.getHeight();
-            ViewGroup.LayoutParams lp = prev.getLayoutParams();
-            int lph = lp != null ? lp.height : -1;
-            if ((h > 0 && h <= 8) || (lph > 0 && lph <= 8)) {
-                hideFanViewPermanently(prev);
-            }
-        } catch (Throwable ignored) {}
-    }
-
-    private static void findCoolingFanAnchors(View v, java.util.List<View> out, int depth) {
-        if (v == null || depth > 36) return;
-        if (v.getVisibility() == View.GONE && Boolean.TRUE.equals(v.getTag(TAG_FAN_HIDDEN))) return;
-
-        if (isExplicitFanClassOrId(v)) {
-            out.add(v);
-            return;
-        }
         if (v instanceof TextView) {
-            CharSequence cs = ((TextView) v).getText();
-            if (cs != null) {
-                String t = cs.toString().toLowerCase();
-                if (t.contains("cooling fan") || t.contains("fan turns on/off")
-                        || t.contains("auto control on. fan") || t.contains("auto control off. fan")
-                        || t.contains("散热风扇") || t.contains("风冷散热") || t.contains("散热器设置")) {
-                    out.add(v);
-                    return;
-                }
-            }
-        }
-        if (v instanceof ViewGroup) {
-            ViewGroup vg = (ViewGroup) v;
-            for (int i = 0; i < vg.getChildCount(); i++) {
-                findCoolingFanAnchors(vg.getChildAt(i), out, depth + 1);
-            }
-        }
-    }
-
-    private static void findFanCompanionViews(View v, java.util.List<View> out, int depth) {
-        if (v == null || depth > 36) return;
-        if (v.getVisibility() == View.GONE) return;
-
-        if (isExplicitFanClassOrId(v)) {
-            out.add(v);
-            return;
-        }
-        if (v instanceof TextView) {
-            CharSequence cs = ((TextView) v).getText();
+            TextView tv = (TextView) v;
+            CharSequence cs = tv.getText();
             if (cs != null) {
                 String t = cs.toString().trim().toLowerCase();
-                if ("quiet".equals(t) || "smart".equals(t) || "fast".equals(t)
-                        || "静音".equals(t) || "智能".equals(t) || "极速".equals(t)
-                        || t.contains("fan turns on/off") || t.contains("auto control")) {
-                    out.add(v);
+                if (t.contains("cooling fan") || t.contains("散热风扇") || t.contains("风冷散热")) {
+                    titles.add(tv);
+                    return;
+                }
+                if (t.contains("fan turns on/off") || t.contains("auto control on. fan")
+                        || t.contains("auto control off. fan")) {
+                    bodies.add(tv);
                     return;
                 }
             }
         }
+        if (isFanKeyword(v.getClass().getName())) {
+            bodies.add(v);
+            return;
+        }
         if (v instanceof ViewGroup) {
             ViewGroup vg = (ViewGroup) v;
             for (int i = 0; i < vg.getChildCount(); i++) {
-                findFanCompanionViews(vg.getChildAt(i), out, depth + 1);
+                scanFanElements(vg.getChildAt(i), titles, bodies, depth + 1);
             }
         }
     }
 
-    private static boolean isExplicitFanClassOrId(View v) {
-        String cn = v.getClass().getName().toLowerCase();
-        if (cn.contains("coolingfan") || cn.contains("cooling_fan")
-                || cn.contains("fancontrol") || cn.contains("fansetting")
-                || cn.contains("fancard") || cn.contains("fanview")
-                || cn.contains("gamefan") || cn.contains("turbine")
-                || cn.contains("coolerview") || cn.contains("coolersetting")) {
-            return true;
-        }
-        try {
-            int id = v.getId();
-            if (id != View.NO_ID && v.getResources() != null) {
-                String entry = v.getResources().getResourceEntryName(id).toLowerCase();
-                if (entry.contains("cooling_fan") || entry.contains("coolingfan")
-                        || entry.contains("fan_setting") || entry.contains("fan_card")
-                        || entry.contains("fan_layout") || entry.contains("fan_container")
-                        || entry.contains("fan_panel") || entry.contains("fan_root")
-                        || entry.contains("fan_view") || entry.contains("fan_switch")
-                        || entry.contains("fan_slider") || entry.contains("fan_blade")
-                        || entry.contains("fan_turbine") || entry.contains("fan_gear")
-                        || entry.contains("fan_mode") || entry.contains("fan_auto")) {
-                    return true;
-                }
-            }
-        } catch (Throwable ignored) {}
-        return false;
-    }
-
-    private static View resolveExactFanCard(View root, View leaf) {
+    private static View findSmallSafeFanContainer(View root, View leaf, int rootH, int maxAllowedH) {
+        View best = null;
         View cur = leaf;
-        for (int step = 0; step < 10; step++) {
-            if (cur == null || cur == root) break;
+        for (int step = 0; step < 5; step++) {
             android.view.ViewParent p = cur.getParent();
             if (!(p instanceof ViewGroup)) break;
             ViewGroup parent = (ViewGroup) p;
-            if (parent == root) break;
-            if (isScrollOrListContainer(parent)) break;
+            if (parent == root || isScrollOrListContainer(parent)) break;
             if (containsProtectedPanelContent(parent, 0)) break;
+            int ph = parent.getHeight();
+            if (rootH > 0 && ph > maxAllowedH) break;
+            if (countViews(parent, 26) > 24) break;
+            best = parent;
             cur = parent;
         }
-        return cur;
+        return best;
+    }
+
+    private static void hideSameRowArrowSibling(TextView titleTv) {
+        try {
+            android.view.ViewParent p = titleTv.getParent();
+            if (!(p instanceof ViewGroup)) return;
+            ViewGroup parent = (ViewGroup) p;
+            int titleCy = (titleTv.getTop() + titleTv.getBottom()) / 2;
+            int tolY = dp(titleTv.getContext(), 22);
+            int maxArrowSize = dp(titleTv.getContext(), 48);
+            int count = parent.getChildCount();
+            for (int i = 0; i < count; i++) {
+                View sib = parent.getChildAt(i);
+                if (sib == null || sib == titleTv || sib.getVisibility() == View.GONE) continue;
+                if (sib instanceof ImageView || (!(sib instanceof ViewGroup) && !(sib instanceof TextView))) {
+                    int sibCy = (sib.getTop() + sib.getBottom()) / 2;
+                    int sw = sib.getWidth();
+                    int sh = sib.getHeight();
+                    if (Math.abs(sibCy - titleCy) <= tolY && sw > 0 && sw <= maxArrowSize && sh > 0 && sh <= maxArrowSize) {
+                        if (sib.getLeft() >= titleTv.getLeft()) {
+                            sib.setVisibility(View.GONE);
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static int countViews(View v, int cap) {
+        if (v == null) return 0;
+        int total = 1;
+        if (v instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                total += countViews(vg.getChildAt(i), cap - total);
+                if (total >= cap) return total;
+            }
+        }
+        return total;
     }
 
     private static boolean isScrollOrListContainer(View v) {
@@ -894,7 +915,8 @@ public final class MonsterKplToolsHook {
     }
 
     private static boolean containsProtectedPanelContent(View v, int depth) {
-        if (v == null || depth > 24) return false;
+        if (v == null || depth > 20) return false;
+        if (v.getTag() != null && v.getTag().equals(TAG_PING_VIEW)) return true;
         String cn = v.getClass().getName().toLowerCase();
         if (cn.contains("modeshift") || cn.contains("samplingrate") || cn.contains("qchip") || cn.contains("qsuper")
                 || cn.contains("gpupanel") || cn.contains("dock")) {
@@ -903,12 +925,13 @@ public final class MonsterKplToolsHook {
         if (v instanceof TextView) {
             CharSequence cs = ((TextView) v).getText();
             if (cs != null) {
-                String t = cs.toString().toLowerCase();
+                String t = cs.toString().trim().toLowerCase();
                 if (t.contains("battery saver") || t.contains("balanced") || t.contains("monster")
                         || t.contains("game duration") || t.contains("battery remaining")
                         || t.contains("performance panel") || t.contains("game tools")
-                        || t.contains("touch sampling") || t.contains("touch response") || t.contains("sensitivity")
-                        || t.contains("frame interpolation") || t.contains("super resolution")
+                        || t.contains("display settings") || t.contains("super resolution")
+                        || t.contains("touch sampling") || t.contains("touch response")
+                        || t.contains("sensitivity") || t.contains("frame interpolation")
                         || t.contains("bypass") || t.contains("esports") || t.contains("vibration")
                         || t.contains("brightness") || t.contains("network") || t.contains("voice")
                         || t.equals("cpu") || t.equals("gpu") || t.equals("fps")) {
@@ -923,6 +946,261 @@ public final class MonsterKplToolsHook {
             }
         }
         return false;
+    }
+
+    // =========================================================================
+    // Live Real-Time Network Latency (ms) Directly Below FPS in GameBar
+    // =========================================================================
+    private static void attachOrRefreshPingUnderFps(View root) {
+        if (root == null || !root.isAttachedToWindow()) return;
+        try {
+            View existing = root.findViewWithTag(TAG_PING_VIEW);
+            if (existing instanceof TextView) {
+                TextView ptv = (TextView) existing;
+                if (ptv.isShown()) {
+                    sActivePingView = new WeakReference<>(ptv);
+                    kickPingLoop();
+                }
+                return;
+            }
+
+            TextView fpsLabel = findExactFpsLabel(root, 0);
+            if (fpsLabel == null || !fpsLabel.isShown()) return;
+            TextView fpsValue = findFpsValueBelowLabel(fpsLabel);
+            if (fpsValue == null) return;
+
+            android.view.ViewParent vp = fpsValue.getParent();
+            if (!(vp instanceof ViewGroup)) return;
+            ViewGroup parent = (ViewGroup) vp;
+            if (parent.findViewWithTag(TAG_PING_VIEW) != null) return;
+
+            Context ctx = fpsValue.getContext();
+            final TextView pingTv = new TextView(ctx);
+            pingTv.setTag(TAG_PING_VIEW);
+            pingTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            pingTv.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+            pingTv.setSingleLine(true);
+            pingTv.setIncludeFontPadding(false);
+            pingTv.setGravity(Gravity.CENTER);
+            applyPingTextAndColor(pingTv, sLastPingMs);
+
+            if (parent instanceof LinearLayout && ((LinearLayout) parent).getOrientation() == LinearLayout.VERTICAL) {
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.gravity = Gravity.CENTER_HORIZONTAL;
+                lp.topMargin = dp(ctx, 2);
+                int idx = parent.indexOfChild(fpsValue);
+                parent.addView(pingTv, idx >= 0 ? idx + 1 : parent.getChildCount(), lp);
+            } else {
+                ViewGroup.LayoutParams lp = new ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                parent.addView(pingTv, lp);
+                final int gapPx = dp(ctx, 2);
+                final Runnable align = () -> {
+                    if (!fpsValue.isAttachedToWindow() || !pingTv.isAttachedToWindow()) return;
+                    int fw = fpsValue.getWidth();
+                    int fh = fpsValue.getHeight();
+                    int pw = pingTv.getWidth();
+                    if (fw <= 0 || fh <= 0 || pw <= 0) return;
+                    float cx = fpsValue.getLeft() + fw * 0.5f;
+                    float ty = fpsValue.getBottom() + gapPx;
+                    pingTv.setTranslationX(cx - pw * 0.5f - pingTv.getLeft());
+                    pingTv.setTranslationY(ty - pingTv.getTop());
+                };
+                View.OnLayoutChangeListener lcl = (v, l, t, r, b, ol, ot, or2, ob) -> align.run();
+                fpsValue.addOnLayoutChangeListener(lcl);
+                pingTv.addOnLayoutChangeListener(lcl);
+                pingTv.post(align);
+            }
+
+            sActivePingView = new WeakReference<>(pingTv);
+            kickPingLoop();
+            HookResolver.log("Attached live ms latency badge below FPS.");
+        } catch (Throwable ignored) {}
+    }
+
+    private static TextView findExactFpsLabel(View v, int depth) {
+        if (v == null || depth > 24 || v.getVisibility() == View.GONE) return null;
+        if (v instanceof TextView) {
+            CharSequence cs = ((TextView) v).getText();
+            if (cs != null && "FPS".equalsIgnoreCase(cs.toString().trim())) {
+                return (TextView) v;
+            }
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                TextView found = findExactFpsLabel(vg.getChildAt(i), depth + 1);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static TextView findFpsValueBelowLabel(TextView fpsLabel) {
+        android.view.ViewParent p = fpsLabel.getParent();
+        if (!(p instanceof ViewGroup)) return null;
+        ViewGroup container = (ViewGroup) p;
+        // Check immediate parent first; if fpsLabel is alone inside a wrapper, check grandparent
+        TextView match = scanNumericBelow(container, fpsLabel);
+        if (match == null && container.getParent() instanceof ViewGroup) {
+            match = scanNumericBelow((ViewGroup) container.getParent(), fpsLabel);
+        }
+        return match;
+    }
+
+    private static TextView scanNumericBelow(ViewGroup group, TextView fpsLabel) {
+        int[] lPos = new int[2];
+        fpsLabel.getLocationInWindow(lPos);
+        int lCx = lPos[0] + fpsLabel.getWidth() / 2;
+        int lTop = lPos[1];
+        int lBottom = lPos[1] + fpsLabel.getHeight();
+        int maxDx = dp(fpsLabel.getContext(), 34);
+        int maxDy = dp(fpsLabel.getContext(), 56);
+
+        TextView best = null;
+        int bestDist = Integer.MAX_VALUE;
+        java.util.ArrayList<TextView> allTvs = new java.util.ArrayList<>(16);
+        collectVisibleTextViews(group, allTvs, 0);
+        for (TextView tv : allTvs) {
+            if (tv == fpsLabel) continue;
+            if (tv.getTag() != null && tv.getTag().equals(TAG_PING_VIEW)) continue;
+            CharSequence cs = tv.getText();
+            if (cs == null) continue;
+            String s = cs.toString().trim();
+            if (s.isEmpty() || s.length() > 3) continue;
+            boolean digits = true;
+            for (int i = 0; i < s.length(); i++) {
+                char ch = s.charAt(i);
+                if (ch < '0' || ch > '9') {
+                    digits = false;
+                    break;
+                }
+            }
+            if (!digits) continue;
+            int[] pos = new int[2];
+            tv.getLocationInWindow(pos);
+            int cx = pos[0] + tv.getWidth() / 2;
+            int dx = Math.abs(cx - lCx);
+            int dy = pos[1] - lBottom;
+            if (dx <= maxDx && pos[1] >= lTop && dy <= maxDy) {
+                int dist = dx + Math.max(0, dy);
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    best = tv;
+                }
+            }
+        }
+        return best;
+    }
+
+    private static void collectVisibleTextViews(View v, java.util.List<TextView> out, int depth) {
+        if (v == null || depth > 8 || v.getVisibility() != View.VISIBLE) return;
+        if (v instanceof TextView) {
+            out.add((TextView) v);
+            return;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                collectVisibleTextViews(vg.getChildAt(i), out, depth + 1);
+            }
+        }
+    }
+
+    private static void applyPingTextAndColor(TextView tv, int ms) {
+        if (tv == null) return;
+        String text = ms >= 0 ? (ms + " ms") : "-- ms";
+        int color;
+        if (ms < 0) {
+            color = 0xFFAAAAB4; // Soft silver gray
+        } else if (ms <= 55) {
+            color = 0xFF38E878; // Neon emerald green (stays bright green through PURE_RED_FILTER)
+        } else if (ms <= 95) {
+            color = 0xFFF0F5FF; // Crisp flagship ice-white
+        } else {
+            color = 0xFFFF2E3B; // Flagship crimson red
+        }
+        if (!text.equals(tv.getText().toString())) {
+            tv.setText(text);
+        }
+        tv.setTextColor(color);
+    }
+
+    private static void kickPingLoop() {
+        if (!PING_LOOP_RUNNING.compareAndSet(false, true)) return;
+        Thread t = new Thread(() -> {
+            try {
+                while (true) {
+                    TextView tv = sActivePingView.get();
+                    if (tv == null || !tv.isAttachedToWindow() || !tv.isShown()) {
+                        break;
+                    }
+                    final int ms = measureRealLatencyMs();
+                    sLastPingMs = ms;
+                    final TextView target = sActivePingView.get();
+                    if (target == null || !target.isAttachedToWindow() || !target.isShown()) {
+                        break;
+                    }
+                    MAIN_HANDLER.post(() -> {
+                        if (target.isAttachedToWindow() && target.isShown()) {
+                            applyPingTextAndColor(target, ms);
+                        }
+                    });
+                    Thread.sleep(1500L);
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                PING_LOOP_RUNNING.set(false);
+            }
+        }, "ugm-live-ping");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /**
+     * Measures pure TCP SYN->SYN-ACK RTT (ms) to AWS Singapore (PUBG Mobile Asia region hub),
+     * falling back to 1.1.1.1:443 and 8.8.8.8:53 if unreachable. Zero shell forks, ~0% CPU.
+     */
+    private static int measureRealLatencyMs() {
+        // 1. Primary: AWS Singapore (same Asia gaming hub as PUBG Mobile Asia servers)
+        try {
+            long now = SystemClock.elapsedRealtime();
+            InetAddress sg = sCachedSgAddr;
+            if (sg == null || (now - sCachedSgTs) > 600_000L) {
+                sg = InetAddress.getByName("dynamodb.ap-southeast-1.amazonaws.com");
+                sCachedSgAddr = sg;
+                sCachedSgTs = now;
+            }
+            int ms = tcpConnectRttMs(sg, 443, 1200);
+            if (ms >= 0) return ms;
+        } catch (Throwable ignored) {}
+
+        // 2. Fallback: Cloudflare / Google DNS edge
+        int cf = tcpConnectRttMs("1.1.1.1", 443, 1000);
+        if (cf >= 0) return cf;
+        return tcpConnectRttMs("8.8.8.8", 53, 1000);
+    }
+
+    private static int tcpConnectRttMs(InetAddress addr, int port, int timeoutMs) {
+        if (addr == null) return -1;
+        long start = SystemClock.elapsedRealtime();
+        try (Socket s = new Socket()) {
+            s.connect(new InetSocketAddress(addr, port), timeoutMs);
+            return (int) Math.max(1L, SystemClock.elapsedRealtime() - start);
+        } catch (Throwable ignored) {
+            return -1;
+        }
+    }
+
+    private static int tcpConnectRttMs(String host, int port, int timeoutMs) {
+        long start = SystemClock.elapsedRealtime();
+        try (Socket s = new Socket()) {
+            s.connect(new InetSocketAddress(host, port), timeoutMs);
+            return (int) Math.max(1L, SystemClock.elapsedRealtime() - start);
+        } catch (Throwable ignored) {
+            return -1;
+        }
     }
 
     private static void kickAssetRelease(final Context ctx) {

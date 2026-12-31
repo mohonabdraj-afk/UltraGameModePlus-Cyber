@@ -43,7 +43,7 @@
     <string name="sec_status_verified">Đã xác thực chữ ký APK (SHA-256)</string>
     <string name="sec_status_tampered">Kiểm tra toàn vẹn thất bại</string>
     <string name="toast_blocked_tamper">Đã chặn: Xác thực toàn vẹn APK thất bại</string>
-    <string name="dash_subtitle">v10.6 Pure Red · Bảng điều khiển</string>
+    <string name="dash_subtitle">v10.7 Pure Red · Bảng điều khiển</string>
     <string name="pill_thermal_guard">BẢO VỆ NHIỆT</string>
     <string name="pill_manual">THỦ CÔNG</string>
     <string name="pill_overdrive">OVERDRIVE</string>
@@ -276,7 +276,7 @@
     <string name="dlg_touch_interval">CHU KỲ</string>
     <string name="dlg_touch_swipe_here">Vuốt thật nhanh tại đây</string>
     <string name="settings_title">Cài đặt</string>
-    <string name="settings_subtitle">Ultra Game Mode+ · v10.6 Pure Red</string>
+    <string name="settings_subtitle">Ultra Game Mode+ · v10.7 Pure Red</string>
     <string name="sec_hud_fps">HUD nổi &amp; Thống kê FPS</string>
     <string name="hud_mode_off">Tắt</string>
     <string name="hud_mode_fps">Chỉ FPS</string>
