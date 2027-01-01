@@ -5,6 +5,9 @@
 package com.ultragamemode.plus.hooks;
 
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.BatteryManager;
 import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
 import android.graphics.RenderEffect;
@@ -40,9 +43,7 @@ import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.HashSet;
 import java.lang.ref.WeakReference;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
-import java.net.Socket;
+
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -120,7 +121,7 @@ public final class MonsterKplToolsHook {
         hookPureRedGameBarWindows(mod);
         hookTouchSamplingAndManipulation(mod, cl);
         hookSidebarToolsAndFilters(mod, cl);
-        HookResolver.log("MonsterKplToolsHook v10.9 Pure Red (Root No-Fan + Accurate Smooth Ping ms) active.");
+        HookResolver.log("MonsterKplToolsHook v11.0 Pure Red (Root No-Fan + Real Battery Temp C) active.");
     }
 
     private static void hookMonster3Mode(XposedModule mod, ClassLoader cl) {
@@ -724,20 +725,12 @@ public final class MonsterKplToolsHook {
         return null;
     }
 
-    private static final int TAG_PING_VIEW = 0x55474D50; // "UGMP"
+    private static final int TAG_TEMP_VIEW = 0x55474D54; // "UGMT"
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
-    private static final AtomicBoolean PING_LOOP_RUNNING = new AtomicBoolean(false);
-    private static volatile WeakReference<TextView> sActivePingView = new WeakReference<>(null);
+    private static final AtomicBoolean TEMP_LOOP_RUNNING = new AtomicBoolean(false);
+    private static volatile WeakReference<TextView> sActiveTempView = new WeakReference<>(null);
     private static volatile WeakReference<View> sActiveAnchorView = new WeakReference<>(null);
-    private static volatile boolean sLoggedPingNetErr = false;
-    private static volatile int sLastPingMs = -1;
-    private static final int[] sPingWindow = new int[]{-1, -1, -1};
-    private static int sPingWindowPos = 0;
-    private static int sPingWindowCount = 0;
-    private static volatile InetAddress sCachedVultrSg = null;
-    private static volatile long sCachedVultrTs = 0L;
-    private static volatile InetAddress sCachedAwsSg = null;
-    private static volatile long sCachedAwsTs = 0L;
+    private static volatile float sLastBattTempC = -1f;
 
     private static int dp(Context ctx, float dp) {
         if (ctx == null || ctx.getResources() == null) return Math.round(dp * 3f);
@@ -752,7 +745,7 @@ public final class MonsterKplToolsHook {
         final Runnable refreshTask = () -> {
             applyPureRedEffect(root);
             hideFanIfStillPresent(root);
-            attachOrRefreshPingUnderFps(root);
+            attachOrRefreshTempUnderFps(root);
         };
         root.post(refreshTask);
         root.postDelayed(refreshTask, 200L);
@@ -765,7 +758,7 @@ public final class MonsterKplToolsHook {
             scheduled[0] = false;
             applyPureRedEffect(root);
             hideFanIfStillPresent(root);
-            attachOrRefreshPingUnderFps(root);
+            attachOrRefreshTempUnderFps(root);
         };
 
         try {
@@ -830,7 +823,7 @@ public final class MonsterKplToolsHook {
     private static void scanFanElements(View v, java.util.List<TextView> titles,
                                         java.util.List<View> bodies, int depth) {
         if (v == null || depth > 28 || v.getVisibility() == View.GONE) return;
-        if (v.getTag() != null && v.getTag().equals(TAG_PING_VIEW)) return;
+        if (v.getTag() != null && v.getTag().equals(TAG_TEMP_VIEW)) return;
 
         if (v instanceof TextView) {
             TextView tv = (TextView) v;
@@ -925,7 +918,7 @@ public final class MonsterKplToolsHook {
 
     private static boolean containsProtectedPanelContent(View v, int depth) {
         if (v == null || depth > 20) return false;
-        if (v.getTag() != null && v.getTag().equals(TAG_PING_VIEW)) return true;
+        if (v.getTag() != null && v.getTag().equals(TAG_TEMP_VIEW)) return true;
         String cn = v.getClass().getName().toLowerCase();
         if (cn.contains("modeshift") || cn.contains("samplingrate") || cn.contains("qchip") || cn.contains("qsuper")
                 || cn.contains("gpupanel") || cn.contains("dock")) {
@@ -958,9 +951,9 @@ public final class MonsterKplToolsHook {
     }
 
     // =========================================================================
-    // Live Real-Time Network Latency (ms) Directly Below FPS in GameBar (v10.8)
+    // Live Hardware Battery Temperature (°C) Directly Below FPS in GameBar (v11.0)
     // =========================================================================
-    private static void attachOrRefreshPingUnderFps(final View root) {
+    private static void attachOrRefreshTempUnderFps(final View root) {
         if (root == null || !root.isAttachedToWindow()) return;
         try {
             final TextView fpsLabel = findExactTextLabel(root, "FPS", 0);
@@ -968,72 +961,70 @@ public final class MonsterKplToolsHook {
             final TextView gpuLabel = fpsLabel == null ? findExactTextLabel(root, "GPU", 0) : null;
             final View anchor = fpsLabel != null ? fpsLabel : cpuLabel;
 
-            View existing = root.findViewWithTag(TAG_PING_VIEW);
+            View existing = root.findViewWithTag(TAG_TEMP_VIEW);
             if (existing instanceof TextView) {
-                TextView ptv = (TextView) existing;
+                TextView ttv = (TextView) existing;
                 boolean anchorVisible = anchor != null && anchor.isShown();
                 if (!anchorVisible) {
-                    if (ptv.getVisibility() != View.GONE) ptv.setVisibility(View.GONE);
+                    if (ttv.getVisibility() != View.GONE) ttv.setVisibility(View.GONE);
                     return;
                 }
-                if (ptv.getVisibility() != View.VISIBLE) ptv.setVisibility(View.VISIBLE);
-                alignPingView(ptv, anchor, fpsLabel, cpuLabel, gpuLabel);
-                sActivePingView = new WeakReference<>(ptv);
+                if (ttv.getVisibility() != View.VISIBLE) ttv.setVisibility(View.VISIBLE);
+                alignTempView(ttv, anchor, fpsLabel, cpuLabel, gpuLabel);
+                sActiveTempView = new WeakReference<>(ttv);
                 sActiveAnchorView = new WeakReference<>(anchor);
-                kickPingLoop();
+                kickTempLoop();
                 return;
             }
 
             if (anchor == null || !anchor.isShown()) return;
             if (fpsLabel == null && gpuLabel == null) return;
 
-            final ViewGroup host = resolveSafePingHost(root, anchor);
+            final ViewGroup host = resolveSafeTempHost(root, anchor);
             if (host == null) return;
-            if (host.findViewWithTag(TAG_PING_VIEW) != null) return;
+            if (host.findViewWithTag(TAG_TEMP_VIEW) != null) return;
 
             final Context ctx = host.getContext();
             host.setClipChildren(false);
             host.setClipToPadding(false);
 
-            final TextView pingTv = new TextView(ctx);
-            pingTv.setTag(TAG_PING_VIEW);
-            pingTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-            pingTv.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
-            pingTv.setSingleLine(true);
-            pingTv.setIncludeFontPadding(false);
-            pingTv.setGravity(Gravity.CENTER);
-            pingTv.setElevation(dp(ctx, 8));
-            applyPingTextAndColor(pingTv, sLastPingMs);
+            final TextView tempTv = new TextView(ctx);
+            tempTv.setTag(TAG_TEMP_VIEW);
+            tempTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            tempTv.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+            tempTv.setSingleLine(true);
+            tempTv.setIncludeFontPadding(false);
+            tempTv.setGravity(Gravity.CENTER);
+            tempTv.setElevation(dp(ctx, 8));
+
+            float initialTemp = readRealBatteryTempC(ctx);
+            if (initialTemp > 0f) sLastBattTempC = initialTemp;
+            applyTempTextAndColor(tempTv, sLastBattTempC);
 
             ViewGroup.LayoutParams lp = new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
             );
-            host.addView(pingTv, lp);
+            host.addView(tempTv, lp);
 
-            final Runnable alignTask = () -> alignPingView(pingTv, anchor, fpsLabel, cpuLabel, gpuLabel);
+            final Runnable alignTask = () -> alignTempView(tempTv, anchor, fpsLabel, cpuLabel, gpuLabel);
             View.OnLayoutChangeListener lcl = (v, l, t, r, b, ol, ot, or2, ob) -> alignTask.run();
             anchor.addOnLayoutChangeListener(lcl);
             host.addOnLayoutChangeListener(lcl);
-            pingTv.addOnLayoutChangeListener(lcl);
-            pingTv.post(alignTask);
-            pingTv.postDelayed(alignTask, 120L);
+            tempTv.addOnLayoutChangeListener(lcl);
+            tempTv.post(alignTask);
+            tempTv.postDelayed(alignTask, 120L);
 
-            sActivePingView = new WeakReference<>(pingTv);
+            sActiveTempView = new WeakReference<>(tempTv);
             sActiveAnchorView = new WeakReference<>(anchor);
-            kickPingLoop();
-            HookResolver.log("Attached live ms latency badge below FPS in host=" + host.getClass().getSimpleName());
+            kickTempLoop();
+            HookResolver.log("Attached real hardware Battery Temp badge below FPS in host=" + host.getClass().getSimpleName());
         } catch (Throwable t) {
-            HookResolver.warn("attachOrRefreshPingUnderFps err", t);
+            HookResolver.warn("attachOrRefreshTempUnderFps err", t);
         }
     }
 
-    /**
-     * Walks UP from the FPS/CPU label to find a safe non-clipping, non-switcher,
-     * non-LinearLayout container (e.g., ConstraintLayout / RelativeLayout / FrameLayout)
-     * that spans the top Performance Panel gauge area.
-     */
-    private static ViewGroup resolveSafePingHost(View root, View anchor) {
+    private static ViewGroup resolveSafeTempHost(View root, View anchor) {
         ViewGroup fallback = null;
         int minW = dp(anchor.getContext(), 140);
         int minH = dp(anchor.getContext(), 85);
@@ -1063,35 +1054,35 @@ public final class MonsterKplToolsHook {
         return null;
     }
 
-    private static void alignPingView(TextView pingTv, View anchor,
+    private static void alignTempView(TextView tempTv, View anchor,
                                       TextView fpsLabel, TextView cpuLabel, TextView gpuLabel) {
-        if (pingTv == null || anchor == null) return;
-        if (!pingTv.isAttachedToWindow() || !anchor.isAttachedToWindow()) return;
+        if (tempTv == null || anchor == null) return;
+        if (!tempTv.isAttachedToWindow() || !anchor.isAttachedToWindow()) return;
         if (!anchor.isShown()) {
-            if (pingTv.getVisibility() != View.GONE) pingTv.setVisibility(View.GONE);
+            if (tempTv.getVisibility() != View.GONE) tempTv.setVisibility(View.GONE);
             return;
         }
-        if (pingTv.getVisibility() != View.VISIBLE) pingTv.setVisibility(View.VISIBLE);
+        if (tempTv.getVisibility() != View.VISIBLE) tempTv.setVisibility(View.VISIBLE);
 
-        android.view.ViewParent hp = pingTv.getParent();
+        android.view.ViewParent hp = tempTv.getParent();
         if (!(hp instanceof ViewGroup)) return;
         ViewGroup host = (ViewGroup) hp;
 
-        int pw = pingTv.getWidth();
-        int ph = pingTv.getHeight();
+        int pw = tempTv.getWidth();
+        int ph = tempTv.getHeight();
         if (pw <= 0 || ph <= 0) {
-            pingTv.measure(
+            tempTv.measure(
                     View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
                     View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
             );
-            pw = pingTv.getMeasuredWidth();
-            ph = pingTv.getMeasuredHeight();
+            pw = tempTv.getMeasuredWidth();
+            ph = tempTv.getMeasuredHeight();
         }
         if (pw <= 0 || ph <= 0) return;
 
         int[] hostPos = new int[2];
         host.getLocationInWindow(hostPos);
-        Context ctx = pingTv.getContext();
+        Context ctx = tempTv.getContext();
 
         float targetCenterWinX;
         float targetTopWinY;
@@ -1101,14 +1092,12 @@ public final class MonsterKplToolsHook {
             fpsLabel.getLocationInWindow(lPos);
             targetCenterWinX = lPos[0] + fpsLabel.getWidth() * 0.5f;
 
-            // Optional exact FPS digit TextView right below "FPS"
             TextView fpsNum = scanNumericBelow(host, fpsLabel);
             if (fpsNum != null && fpsNum.getHeight() > 0) {
                 int[] nPos = new int[2];
                 fpsNum.getLocationInWindow(nPos);
                 targetTopWinY = nPos[1] + fpsNum.getHeight() + dp(ctx, 3);
             } else {
-                // Works even when Vivo renders "89" with a custom non-TextView rolling digit widget!
                 targetTopWinY = lPos[1] + fpsLabel.getHeight() + dp(ctx, 32);
             }
         } else if (cpuLabel != null && gpuLabel != null && cpuLabel.isShown() && gpuLabel.isShown()) {
@@ -1124,7 +1113,6 @@ public final class MonsterKplToolsHook {
             return;
         }
 
-        // Clamp cleanly above "Game duration" row so it NEVER overlaps lower metrics
         TextView gdTv = findContainingTextLabel(host, "game duration", "游戏时长", 0);
         if (gdTv != null && gdTv.isShown() && gdTv.getHeight() > 0) {
             int[] gdPos = new int[2];
@@ -1138,13 +1126,13 @@ public final class MonsterKplToolsHook {
         float localCenterX = targetCenterWinX - hostPos[0];
         float localTopY = targetTopWinY - hostPos[1];
 
-        pingTv.setTranslationX(localCenterX - pw * 0.5f - pingTv.getLeft());
-        pingTv.setTranslationY(localTopY - pingTv.getTop());
+        tempTv.setTranslationX(localCenterX - pw * 0.5f - tempTv.getLeft());
+        tempTv.setTranslationY(localTopY - tempTv.getTop());
     }
 
     private static TextView findExactTextLabel(View v, String exact, int depth) {
         if (v == null || depth > 30 || v.getVisibility() == View.GONE) return null;
-        if (v.getTag() != null && v.getTag().equals(TAG_PING_VIEW)) return null;
+        if (v.getTag() != null && v.getTag().equals(TAG_TEMP_VIEW)) return null;
         if (v instanceof TextView) {
             CharSequence cs = ((TextView) v).getText();
             if (cs != null && exact.equalsIgnoreCase(cs.toString().trim())) {
@@ -1163,7 +1151,7 @@ public final class MonsterKplToolsHook {
 
     private static TextView findContainingTextLabel(View v, String sub1, String sub2, int depth) {
         if (v == null || depth > 16 || v.getVisibility() == View.GONE) return null;
-        if (v.getTag() != null && v.getTag().equals(TAG_PING_VIEW)) return null;
+        if (v.getTag() != null && v.getTag().equals(TAG_TEMP_VIEW)) return null;
         if (v instanceof TextView) {
             CharSequence cs = ((TextView) v).getText();
             if (cs != null) {
@@ -1198,7 +1186,7 @@ public final class MonsterKplToolsHook {
         collectVisibleTextViews(group, allTvs, 0);
         for (TextView tv : allTvs) {
             if (tv == fpsLabel) continue;
-            if (tv.getTag() != null && tv.getTag().equals(TAG_PING_VIEW)) continue;
+            if (tv.getTag() != null && tv.getTag().equals(TAG_TEMP_VIEW)) continue;
             CharSequence cs = tv.getText();
             if (cs == null) continue;
             String s = cs.toString().trim();
@@ -1242,18 +1230,20 @@ public final class MonsterKplToolsHook {
         }
     }
 
-    private static void applyPingTextAndColor(TextView tv, int ms) {
+    private static void applyTempTextAndColor(TextView tv, float tempC) {
         if (tv == null) return;
-        String text = ms >= 0 ? (ms + " ms") : "-- ms";
+        String text = tempC > 0f
+                ? String.format(java.util.Locale.US, "%.1f°C", tempC)
+                : "--°C";
         int color;
-        if (ms < 0) {
-            color = 0xFFAAAAB4; // Soft silver gray while probing
-        } else if (ms <= 80) {
-            color = 0xFF38E878; // Neon emerald green (matches PUBG Asia green <=80ms)
-        } else if (ms <= 120) {
-            color = 0xFFF0F5FF; // Crisp flagship ice-white
+        if (tempC <= 0f) {
+            color = 0xFFAAAAB4; // Soft silver gray
+        } else if (tempC <= 39.0f) {
+            color = 0xFF38E878; // Neon emerald green (Cool / Optimal)
+        } else if (tempC < 43.0f) {
+            color = 0xFFF0F5FF; // Crisp flagship ice-white (Warm)
         } else {
-            color = 0xFFFF2E3B; // Flagship crimson red
+            color = 0xFFFF2E3B; // Flagship crimson red (Hot)
         }
         if (!text.equals(tv.getText().toString())) {
             tv.setText(text);
@@ -1261,157 +1251,52 @@ public final class MonsterKplToolsHook {
         tv.setTextColor(color);
     }
 
-    private static void kickPingLoop() {
-        if (!PING_LOOP_RUNNING.compareAndSet(false, true)) return;
-        Thread t = new Thread(() -> {
-            try {
-                while (true) {
-                    TextView tv = sActivePingView.get();
+    /**
+     * Reads 100% genuine hardware battery thermistor temperature (°C) directly from
+     * Android's sticky ACTION_BATTERY_CHANGED broadcast (0.1°C precision, zero permissions,
+     * zero network, ~0% CPU).
+     */
+    private static float readRealBatteryTempC(Context ctx) {
+        if (ctx == null) return -1f;
+        try {
+            Intent intent = ctx.getApplicationContext().registerReceiver(
+                    null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (intent != null) {
+                int tenths = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1);
+                if (tenths > 0 && tenths < 1000) {
+                    return tenths / 10.0f;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return -1f;
+    }
+
+    private static void kickTempLoop() {
+        if (!TEMP_LOOP_RUNNING.compareAndSet(false, true)) return;
+        final Runnable ticker = new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    TextView tv = sActiveTempView.get();
                     View anchor = sActiveAnchorView.get();
                     if (tv == null || anchor == null
                             || !tv.isAttachedToWindow() || !anchor.isAttachedToWindow()
                             || !anchor.isShown()) {
-                        break;
+                        TEMP_LOOP_RUNNING.set(false);
+                        return;
                     }
-                    final int ms = measureRealLatencyMs();
-                    sLastPingMs = ms;
-                    final TextView target = sActivePingView.get();
-                    final View curAnchor = sActiveAnchorView.get();
-                    if (target == null || curAnchor == null
-                            || !target.isAttachedToWindow() || !curAnchor.isAttachedToWindow()
-                            || !curAnchor.isShown()) {
-                        break;
+                    float tempC = readRealBatteryTempC(tv.getContext());
+                    if (tempC > 0f) {
+                        sLastBattTempC = tempC;
                     }
-                    MAIN_HANDLER.post(() -> {
-                        if (target.isAttachedToWindow() && curAnchor.isAttachedToWindow() && curAnchor.isShown()) {
-                            applyPingTextAndColor(target, ms);
-                        }
-                    });
-                    Thread.sleep(1500L);
+                    applyTempTextAndColor(tv, sLastBattTempC);
+                    MAIN_HANDLER.postDelayed(this, 2000L);
+                } catch (Throwable ignored) {
+                    TEMP_LOOP_RUNNING.set(false);
                 }
-            } catch (Throwable ignored) {
-            } finally {
-                sPingWindowCount = 0;
-                sPingWindowPos = 0;
-                PING_LOOP_RUNNING.set(false);
             }
-        }, "ugm-live-ping");
-        t.setDaemon(true);
-        t.start();
-    }
-
-    private static int pushAndMedianPing(int sampleMs) {
-        if (sampleMs < 0) return -1;
-        sPingWindow[sPingWindowPos] = sampleMs;
-        sPingWindowPos = (sPingWindowPos + 1) % 3;
-        if (sPingWindowCount < 3) sPingWindowCount++;
-        if (sPingWindowCount == 1) return sampleMs;
-        if (sPingWindowCount == 2) {
-            return (sPingWindow[0] + sPingWindow[1]) / 2;
-        }
-        int a = sPingWindow[0];
-        int b = sPingWindow[1];
-        int c = sPingWindow[2];
-        if (a > b) { int t = a; a = b; b = t; }
-        if (b > c) { int t = b; b = c; c = t; }
-        if (a > b) { int t = a; a = b; b = t; }
-        return b;
-    }
-
-    /**
-     * Measures accurate Singapore gaming route RTT (ms):
-     * 1. Primary: sgp-ping.vultr.com:80 (dedicated SG ping node, ~58-65ms, ~1ms jitter)
-     * 2. Fallback 1: dynamodb.ap-southeast-1.amazonaws.com:443 (AWS SG, ~74ms, ~1ms jitter)
-     * 3. Fallback 2: 8.8.8.8:53 (Google DNS stable fallback)
-     * Uses a 2-probe burst min(p1, p2) to eliminate Android Wi-Fi Power-Save wakeup spikes
-     * (+40-50ms) and a 3-sample median filter for rock-solid PUBG-matched stability.
-     */
-    private static int measureRealLatencyMs() {
-        int raw = probeBurstMin(resolveVultrSg(), 80, 1000);
-        if (raw < 0) {
-            raw = probeBurstMin(resolveAwsSg(), 443, 1000);
-        }
-        if (raw < 0) {
-            raw = tcpConnectRttMs("8.8.8.8", 53, 900);
-        }
-        if (raw < 0) {
-            if (!sLoggedPingNetErr) {
-                sLoggedPingNetErr = true;
-                HookResolver.log("Live ping probe unreachable (check GameCube network access).");
-            }
-            return -1;
-        }
-        return pushAndMedianPing(raw);
-    }
-
-    private static InetAddress resolveVultrSg() {
-        try {
-            long now = SystemClock.elapsedRealtime();
-            InetAddress cur = sCachedVultrSg;
-            if (cur == null || (now - sCachedVultrTs) > 600_000L) {
-                cur = InetAddress.getByName("sgp-ping.vultr.com");
-                sCachedVultrSg = cur;
-                sCachedVultrTs = now;
-            }
-            return cur;
-        } catch (Throwable ignored) {
-            return sCachedVultrSg;
-        }
-    }
-
-    private static InetAddress resolveAwsSg() {
-        try {
-            long now = SystemClock.elapsedRealtime();
-            InetAddress cur = sCachedAwsSg;
-            if (cur == null || (now - sCachedAwsTs) > 600_000L) {
-                cur = InetAddress.getByName("dynamodb.ap-southeast-1.amazonaws.com");
-                sCachedAwsSg = cur;
-                sCachedAwsTs = now;
-            }
-            return cur;
-        } catch (Throwable ignored) {
-            return sCachedAwsSg;
-        }
-    }
-
-    /**
-     * Fires 2 quick TCP SYN->SYN-ACK probes (60ms apart). If Wi-Fi was in PSM sleep on probe 1,
-     * probe 2 runs while the radio is fully awake and returns true network RTT.
-     */
-    private static int probeBurstMin(InetAddress addr, int port, int timeoutMs) {
-        if (addr == null) return -1;
-        int p1 = tcpConnectRttMs(addr, port, timeoutMs);
-        if (p1 < 0) return -1;
-        try {
-            Thread.sleep(60L);
-        } catch (InterruptedException ignored) {
-            return p1;
-        }
-        int p2 = tcpConnectRttMs(addr, port, timeoutMs);
-        if (p2 < 0) return p1;
-        return Math.min(p1, p2);
-    }
-
-    private static int tcpConnectRttMs(InetAddress addr, int port, int timeoutMs) {
-        if (addr == null) return -1;
-        InetSocketAddress dst = new InetSocketAddress(addr, port);
-        try (Socket s = new Socket()) {
-            s.setTcpNoDelay(true);
-            long start = SystemClock.elapsedRealtime();
-            s.connect(dst, timeoutMs);
-            return (int) Math.max(1L, SystemClock.elapsedRealtime() - start);
-        } catch (Throwable ignored) {
-            return -1;
-        }
-    }
-
-    private static int tcpConnectRttMs(String host, int port, int timeoutMs) {
-        try {
-            InetAddress addr = InetAddress.getByName(host);
-            return tcpConnectRttMs(addr, port, timeoutMs);
-        } catch (Throwable ignored) {
-            return -1;
-        }
+        };
+        MAIN_HANDLER.post(ticker);
     }
 
     private static void kickAssetRelease(final Context ctx) {

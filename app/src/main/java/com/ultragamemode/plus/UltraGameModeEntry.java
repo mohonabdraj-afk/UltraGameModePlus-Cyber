@@ -69,7 +69,7 @@ public class UltraGameModeEntry extends XposedModule {
                 return;
             }
             UltraConf.init(this, this.processName);
-            HookResolver.log("v10.9 Pure Red (" + NativeShield.author() + ") loaded in " + this.processName);
+            HookResolver.log("v11.0 Pure Red (" + NativeShield.author() + ") loaded in " + this.processName);
             if (isTargetProcess(this.processName)) {
                 installSystemPropertyOverrides();
             }
